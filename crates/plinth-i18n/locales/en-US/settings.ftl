@@ -139,6 +139,7 @@ settings-whole-lines = Show Long Lines in Full
 settings-word-wrap = Word Wrap
 settings-outline = Outline
 settings-compact-folders = Compact Folders
+settings-sidebar-auto-hide = Auto-hide Sidebar
 settings-preview-on-click = Preview Tabs
 settings-minimap = Minimap
 settings-line-numbers = Line Numbers

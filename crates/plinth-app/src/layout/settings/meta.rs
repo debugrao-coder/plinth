@@ -83,6 +83,7 @@ impl Setting {
             Setting::RenderWhitespace => t!("settings-render-whitespace"),
             Setting::Outline => t!("settings-outline"),
             Setting::CompactFolders => t!("settings-compact-folders"),
+            Setting::SidebarAutoHide => t!("settings-sidebar-auto-hide"),
             Setting::PreviewOnClick => t!("settings-preview-on-click"),
             Setting::DefaultMarkdownApp => t!("settings-default-markdown-app"),
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
@@ -242,6 +243,7 @@ impl Setting {
             | Setting::WholeLines
             | Setting::Minimap
             | Setting::Outline
+            | Setting::SidebarAutoHide
             | Setting::LineNumbers
             | Setting::DiffInline
             | Setting::ExperimentalAgent

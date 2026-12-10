@@ -150,6 +150,12 @@ impl App {
         }
 
         self.apply_compact_folders();
+        // 打开目录之前有没有这个目录的现场。`folder_opened` 会给新目录记一个空现场，
+        // 之后按现场恢复侧栏时要把这个新建的排除掉，否则新目录一律被当成钉住过。
+        let had_session = self
+            .editor
+            .root()
+            .is_some_and(|root| self.state.session_for(root).is_some());
         self.folder_opened();
         if self.panels.sidebar.view == SidebarView::Files && self.state.sidebar_outline {
             self.restore_sidebar_view();
@@ -189,14 +195,20 @@ impl App {
             self.backup.root.as_deref(),
         );
         self.adopt_restored(restored);
-        if session
-            .as_ref()
-            .is_some_and(|session| session.sidebar_hidden)
-        {
-            self.set_sidebar(false);
-            if self.focus_in_sidebar() {
-                self.focus = Focus::Editor;
+        // 打开前就有现场的目录按记录恢复侧栏：记了收起就收起，记了显示就钉住。
+        // 新目录没有记录，保持 `folder_opened` 的结果——自动隐藏开启则默认收起。
+        match (
+            had_session,
+            session.as_ref().map(|session| session.sidebar_hidden),
+        ) {
+            (true, Some(true)) => {
+                self.set_sidebar(false);
+                if self.focus_in_sidebar() {
+                    self.focus = Focus::Editor;
+                }
             }
+            (true, Some(false)) => self.set_sidebar(true),
+            _ => {}
         }
         // 当前标签在后台读取：上次的当前标签可能是很大的文件或在很慢的磁盘上。
         self.load_active_in_background();
@@ -226,7 +238,10 @@ impl App {
         self.reset_folder_views();
         self.refresh_project_attribution();
         self.watch_folder();
-        self.set_sidebar(true);
+        // 自动隐藏开启时打开目录默认收起，靠鼠标滑出；关掉后回到打开即固定显示的旧行为。
+        if !self.sidebar_hover_reveal_enabled() {
+            self.set_sidebar(true);
+        }
         if self.panels.sidebar.view == SidebarView::Search
             && !self.panels.global.query.text().is_empty()
         {

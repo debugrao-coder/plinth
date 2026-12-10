@@ -66,8 +66,8 @@ use overlays::{
 };
 use status::draw_status;
 use workspace::sidebar::{
-    draw_app_menu_button, draw_sidebar, draw_sidebar_button, draw_tree_overflow,
-    draw_tree_overflow_closing, tree_overflow,
+    draw_app_menu_button, draw_sidebar, draw_sidebar_button, draw_sidebar_overlay_shadow,
+    draw_tree_overflow, draw_tree_overflow_closing, tree_overflow,
 };
 use workspace::top_bar::{
     draw_settings_button, draw_terminal_button, draw_top_bar, draw_window_controls,
@@ -268,11 +268,13 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     app.begin_scrollbars();
 
-    if layout.sidebar.right() > 0.0 {
+    // 悬停滑出的侧栏浮在窗格之上：等窗格画完再画，否则会被从 x=0 起铺的编辑区盖住。
+    let overlay_sidebar = !app.sidebar_open() && layout.sidebar.right() > 0.0;
+    if layout.sidebar.right() > 0.0 && !overlay_sidebar {
         draw_sidebar(app, frame);
     }
     // 本帧没有绘制工具栏（侧栏收起或处于搜索视图）时，收起动画直接结束，不需要额外一帧。
-    if app.hits.tree_tools.is_empty() && app.hits.tree_more.is_none() {
+    if !overlay_sidebar && app.hits.tree_tools.is_empty() && app.hits.tree_more.is_none() {
         app.motion.tool_fold.settle();
     }
 
@@ -280,6 +282,10 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.track_library_motion();
     app.draw_panes(|app, front| draw_pane(app, frame, front));
     draw_pane_dividers(app, frame);
+    if overlay_sidebar {
+        draw_sidebar_overlay_shadow(app, frame);
+        draw_sidebar(app, frame);
+    }
     draw_terminal_button(app, frame);
     draw_settings_button(app, frame);
     draw_tab_drop(app, frame);

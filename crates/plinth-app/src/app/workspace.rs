@@ -57,6 +57,8 @@ pub struct Sidebar {
     pub(in crate::app) hover_reveal: bool,
     /// 悬停滑出的过渡动画。
     pub(in crate::app) hover_motion: Option<SidebarMotion>,
+    /// 鼠标移出侧栏后到点收回的时刻；鼠标回到侧栏时清空。
+    pub(in crate::app) hover_release_at: Option<Instant>,
     /// 侧栏当前显示文件树还是全局搜索。
     pub(crate) view: SidebarView,
     /// 写作侧栏文件区域当前显示文件树还是平铺笔记列表。
@@ -89,6 +91,7 @@ impl Default for Sidebar {
             motion: None,
             hover_reveal: false,
             hover_motion: None,
+            hover_release_at: None,
             view: SidebarView::Files,
             file_mode: SidebarFileMode::Tree,
             view_slide: None,

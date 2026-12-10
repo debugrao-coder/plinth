@@ -139,6 +139,7 @@ settings-whole-lines = 完整显示超长行
 settings-word-wrap = 自动换行
 settings-outline = 大纲
 settings-compact-folders = 紧凑目录
+settings-sidebar-auto-hide = 自动隐藏侧栏
 settings-preview-on-click = 预览标签页
 settings-minimap = 缩略图
 settings-line-numbers = 行号

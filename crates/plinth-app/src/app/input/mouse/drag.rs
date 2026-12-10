@@ -34,7 +34,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 侧栏收起时，鼠标进入窗口左边缘的热区就把侧栏临时滑出；鼠标离开侧栏后收回。
+    /// 侧栏自动隐藏时，鼠标进入编辑区左侧的热区就把侧栏滑出；移出侧栏后延后收回。
     ///
     /// 侧栏固定显示时不做任何事；起始主页和拖动期间不改变滑出状态，避免误触和拖到一半收走。
     fn sync_sidebar_hover_reveal(&mut self, x: f32, y: f32) {
@@ -46,12 +46,22 @@ impl App {
             return;
         }
         if self.is_start_home() || !self.sidebar_hover_reveal_enabled() {
-            self.set_sidebar_hover(false);
+            self.retract_sidebar_hover();
             return;
         }
+        // 热区贴着编辑区左侧，从窗口的缩放边框之后起算：去左边缘调窗口大小不会误触发。
+        let editor = self.layout.editor;
+        let inset = crate::app::lifecycle::title_bar::RESIZE_EDGE.max(8.0);
+        let hot = x >= editor.x + inset
+            && x <= editor.x + crate::theme::SIDEBAR_HOVER_ZONE
+            && y >= editor.y
+            && y <= editor.bottom();
         let inside = self.layout.sidebar.right() > 0.0 && self.layout.sidebar.contains(x, y);
-        let hot = x <= crate::theme::SIDEBAR_HOVER_ZONE && y >= TOP_BAR_END;
-        self.set_sidebar_hover(inside || hot);
+        if inside || hot {
+            self.set_sidebar_hover(true);
+        } else {
+            self.release_sidebar_hover();
+        }
     }
 
     /// 记录鼠标所在的 Markdown 预览代码块、图片和表格悬停控件。

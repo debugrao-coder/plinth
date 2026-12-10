@@ -1276,5 +1276,26 @@ pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     icons::sidebar(frame, center(button), open, p.text_muted, button);
 }
 
+/// 悬停滑出的侧栏压在正文之上：右侧画一道渐隐的暗带，标出它和正文的边界。
+///
+/// 阴影按到侧栏边缘的距离衰减；`covered` 让侧栏本体盖住的那一半不画，只留外侧这一道。
+/// 不压暗正文：滑出是高频操作，整屏变暗会很干扰。
+pub(in crate::view) fn draw_sidebar_overlay_shadow(app: &App, frame: &mut Frame<'_>) {
+    let sidebar = app.layout.sidebar;
+    if app.sidebar_open() || sidebar.right() <= 0.0 {
+        return;
+    }
+    let covered = frame.covered(sidebar, 0.0);
+    // `Frame::shadow` 在边缘处的强度只有颜色的一半，所以给的颜色要比主题里的投影重。
+    frame.shadow(
+        sidebar,
+        0.0,
+        10.0,
+        0.0,
+        Color::hex(0).alpha(0.30),
+        Some(covered),
+    );
+}
+
 #[cfg(test)]
 mod tests;

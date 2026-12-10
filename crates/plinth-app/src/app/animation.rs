@@ -12,6 +12,10 @@ use super::*;
 
 /// 侧栏展开、收起的动画时长（取自调参）。
 pub(super) const SIDEBAR_ANIMATION: Duration = Duration::from_millis(200);
+/// 鼠标移出自动隐藏的侧栏后，隔多久收回。
+///
+/// 留出这段时间是为了让鼠标在侧栏右边缘抖动时不来回闪；鼠标回到侧栏就取消。
+pub(super) const SIDEBAR_HOVER_RELEASE: Duration = Duration::from_millis(150);
 /// 目录展开、收起的动画时长（取自调参）。
 pub(super) const TREE_ANIMATION: Duration = Duration::from_millis(160);
 /// 编辑区跳转式滚动（翻页、跳到行、查找跳转）的平滑滚动时长。
@@ -345,6 +349,7 @@ impl App {
         }
 
         settle(&mut self.panels.sidebar.motion, |m| m.clock);
+        settle(&mut self.panels.sidebar.hover_motion, |m| m.clock);
         settle(&mut self.panels.sidebar.footer_fade, |f| f.2);
         settle(&mut self.panels.tree.motion, |m| m.clock);
         self.panels.tree.labels.settle();
@@ -435,6 +440,7 @@ impl App {
     /// 是否有动画正在进行，包括滚动条的淡入、淡出和变色。
     pub(crate) fn animating(&self) -> bool {
         self.panels.sidebar.motion.is_some()
+            || self.panels.sidebar.hover_motion.is_some()
             || self.panels.sidebar.footer_fade.is_some()
             || self.panels.tree.motion.is_some()
             || (self

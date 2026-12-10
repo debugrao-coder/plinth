@@ -670,6 +670,8 @@ impl App {
         earliest(&mut wake, self.saved_notice_tick(now));
         let copying = self.copy_tick(now);
         earliest(&mut wake, copying);
+        // 鼠标移出自动隐藏的侧栏后，延后一小段时间再收回。
+        earliest(&mut wake, self.sidebar_hover_tick(now));
 
         let tooltip_at = self
             .overlays

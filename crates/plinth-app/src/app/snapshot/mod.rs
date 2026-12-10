@@ -132,6 +132,10 @@ fn blank_app(dark: bool) -> App {
     app.select_theme(dark);
     // The inherited snapshots still cover the underlying Plinth tools. New notebook tests opt into Minc's chrome.
     app.panels.sidebar.legacy_chrome = true;
+    // 现有用例都按「打开目录侧栏常驻」写的，测的是文件树、搜索、笔记本这些功能本身。
+    // 自动隐藏默认开启后侧栏默认收起，逐个改成先滑出再断言会让它们改测悬停机制；
+    // 自动隐藏的行为由 `sidebar_hover` 模块单独覆盖。
+    app.config.ui_sidebar_hover_reveal = Some(false);
 
     let renderer = Renderer::offscreen_with_glyphs(
         SIZE.0,

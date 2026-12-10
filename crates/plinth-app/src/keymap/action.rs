@@ -240,6 +240,8 @@ pub enum Action {
     FindInFolder,
 
     ToggleSidebar,
+    /// 切换侧栏自动隐藏：开启时默认收起、鼠标滑出；关闭时侧栏常驻。
+    ToggleSidebarAutoHide,
     FocusSidebar,
     ShowFiles,
     ShowOutline,
@@ -541,6 +543,7 @@ impl Action {
             PreviewSelected => t!("cmd-preview-selected"),
             FindInFolder => t!("cmd-find-in-folder"),
             ToggleSidebar => t!("cmd-toggle-sidebar"),
+            ToggleSidebarAutoHide => t!("cmd-toggle-sidebar-auto-hide"),
             FocusSidebar => t!("cmd-focus-sidebar"),
             ShowFiles => t!("cmd-show-files"),
             ShowOutline => t!("cmd-show-outline"),
@@ -754,6 +757,7 @@ impl Action {
             | PreviewSelected
             | FindInFolder => Group::Tree,
             ToggleSidebar
+            | ToggleSidebarAutoHide
             | FocusSidebar
             | ShowFiles
             | ShowOutline
@@ -1241,6 +1245,7 @@ pub const ACTIONS: &[Action] = {
         PreviewSelected,
         FindInFolder,
         ToggleSidebar,
+        ToggleSidebarAutoHide,
         FocusSidebar,
         ShowFiles,
         ShowOutline,

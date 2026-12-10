@@ -192,20 +192,61 @@ impl App {
         self.panels.sidebar.visible || self.panels.sidebar.hover_reveal
     }
 
-    /// 带动画地把侧栏滑出（`reveal`）或收回，用于鼠标移到左边缘时的临时显示。
+    /// 带动画地把侧栏滑出，用于鼠标移到编辑区左侧时的临时显示。
     ///
-    /// 侧栏固定显示时不起作用：那一路走 [`Self::set_sidebar`]。
+    /// 侧栏固定显示时不起作用：那一路走 [`Self::set_sidebar`]。收回走
+    /// [`Self::release_sidebar_hover`]，不立刻收，鼠标在右边缘抖动时不来回闪。
     pub(in crate::app) fn set_sidebar_hover(&mut self, reveal: bool) {
-        if self.panels.sidebar.visible || reveal == self.panels.sidebar.hover_reveal {
+        if self.panels.sidebar.visible {
+            return;
+        }
+        self.panels.sidebar.hover_release_at = None;
+        if !reveal || self.panels.sidebar.hover_reveal {
             return;
         }
         let from = self.sidebar_hover_shown();
-        self.panels.sidebar.hover_reveal = reveal;
+        self.panels.sidebar.hover_reveal = true;
         self.panels.sidebar.hover_motion = self
             .clock(SIDEBAR_ANIMATION)
             .map(|clock| SidebarMotion { from, clock });
         self.relayout();
         self.request_redraw();
+    }
+
+    /// 鼠标移出侧栏：延后一小段时间再收回，期间鼠标回到侧栏就取消。
+    pub(in crate::app) fn release_sidebar_hover(&mut self) {
+        if self.panels.sidebar.visible || !self.panels.sidebar.hover_reveal {
+            self.panels.sidebar.hover_release_at = None;
+            return;
+        }
+        if self.panels.sidebar.hover_release_at.is_none() {
+            self.panels.sidebar.hover_release_at = Some(Instant::now() + SIDEBAR_HOVER_RELEASE);
+        }
+    }
+
+    /// 立刻收回悬停滑出的侧栏，不等延迟：光标离开窗口、打开设置等场合用。
+    pub(in crate::app) fn retract_sidebar_hover(&mut self) {
+        self.panels.sidebar.hover_release_at = None;
+        if self.panels.sidebar.visible || !self.panels.sidebar.hover_reveal {
+            return;
+        }
+        let from = self.sidebar_hover_shown();
+        self.panels.sidebar.hover_reveal = false;
+        self.panels.sidebar.hover_motion = self
+            .clock(SIDEBAR_ANIMATION)
+            .map(|clock| SidebarMotion { from, clock });
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 延后收回的期限到了：鼠标仍没回到侧栏就收回。返回下一次要醒来的时刻。
+    pub(in crate::app) fn sidebar_hover_tick(&mut self, now: Instant) -> Option<Instant> {
+        let until = self.panels.sidebar.hover_release_at?;
+        if now < until {
+            return Some(until);
+        }
+        self.retract_sidebar_hover();
+        None
     }
 
     /// 用状态文件里记下的侧栏宽度（启动、新开窗口时）。
@@ -280,6 +321,7 @@ impl App {
         let was_hover = self.panels.sidebar.hover_reveal;
         self.panels.sidebar.hover_reveal = false;
         self.panels.sidebar.hover_motion = None;
+        self.panels.sidebar.hover_release_at = None;
         if visible == self.panels.sidebar.visible {
             if was_hover {
                 self.relayout();
