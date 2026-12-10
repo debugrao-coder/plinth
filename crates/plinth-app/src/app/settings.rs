@@ -936,10 +936,12 @@ impl App {
                 self.config.attribution_show_highlights != Some(false)
             }
             Setting::CompactFolders => self.config.compact_folders != Some(false),
+            Setting::SidebarAutoHide => self.sidebar_hover_reveal_enabled(),
             Setting::PreviewOnClick => self.config.preview_on_click == Some(true),
             Setting::MarkdownLineNumbers => self.markdown_line_numbers_on(),
             Setting::MarkdownPreserveLineBreaks => self.markdown_preserve_line_breaks(),
             Setting::MarkdownFocus => self.config.markdown_focus == Some(true),
+            Setting::MarkdownWideMode => self.markdown_wide_mode(),
             Setting::MarkdownTypewriter => self.config.markdown_typewriter == Some(true),
             Setting::CheckUpdates => self.config.update_auto_check != Some(false),
             Setting::SystemProxy => self.config.system_proxy != Some(false),
@@ -1032,6 +1034,13 @@ impl App {
                 self.config.attribution_show_highlights = Some(on);
             }
             Setting::CompactFolders => self.config.compact_folders = Some(on),
+            Setting::SidebarAutoHide => {
+                self.config.ui_sidebar_hover_reveal = Some(on);
+                // 关掉自动隐藏后侧栏常驻：没有钉住时立刻固定显示，不再等鼠标。
+                if !on && !self.panels.sidebar.visible {
+                    self.set_sidebar(true);
+                }
+            }
             Setting::PreviewOnClick => self.config.preview_on_click = Some(on),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),
             Setting::MarkdownPreserveLineBreaks => {
@@ -1039,6 +1048,7 @@ impl App {
                 self.advance_markdown();
             }
             Setting::MarkdownFocus => self.config.markdown_focus = Some(on),
+            Setting::MarkdownWideMode => self.config.markdown_wide_mode = Some(on),
             Setting::MarkdownTypewriter => self.config.markdown_typewriter = Some(on),
             Setting::CheckUpdates => self.config.update_auto_check = Some(on),
             Setting::SystemProxy => {
@@ -1111,6 +1121,8 @@ impl App {
                 self.set_sidebar(false);
                 self.panels.sidebar.focus_hidden = true;
             }
+            // 悬停滑出的那一份也收走：专注模式下鼠标划过左边不该再弹出侧栏。
+            self.retract_sidebar_hover();
             if matches!(
                 self.focus,
                 Focus::Tree | Focus::Outline | Focus::GlobalQuery

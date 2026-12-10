@@ -361,6 +361,8 @@ fn settings_mouse_controls_use_the_same_geometry_as_drawing() {
     click_part(&mut app, SettingsPart::Page(SettingsPage::Editor));
     assert_eq!(app.settings_layout().page, SettingsPage::Editor);
     let before = app.fonts.code;
+    // 字号在分组靠后的位置，先滚进可视区再点，否则点到的是卡片外面。
+    app.settings_scroll_setting_into_view(Setting::EditorSize);
     click_part(&mut app, SettingsPart::Increase(Setting::EditorSize));
     assert_eq!(app.fonts.code, before + 1.0);
     click_part(&mut app, SettingsPart::Decrease(Setting::EditorSize));

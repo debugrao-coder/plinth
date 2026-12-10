@@ -179,6 +179,7 @@ impl SettingsPage {
                         Setting::MarkdownLineNumbers,
                         Setting::MarkdownPreserveLineBreaks,
                         Setting::MarkdownFocus,
+                        Setting::MarkdownWideMode,
                         Setting::MarkdownTypewriter,
                     ],
                 ),
@@ -219,7 +220,11 @@ impl SettingsPage {
                     ),
                     group(
                         t!("settings-section-tree-outline"),
-                        vec![Setting::CompactFolders, Setting::Outline],
+                        vec![
+                            Setting::SidebarAutoHide,
+                            Setting::CompactFolders,
+                            Setting::Outline,
+                        ],
                     ),
                     group(
                         t!("settings-section-attachments"),

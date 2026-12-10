@@ -93,7 +93,7 @@ impl App {
         // 其余各行仍可拖动分隔条。
         let over_row = self.over_tree_overflow_row(y);
         let over_any = over_row || over_result_row;
-        if self.panels.sidebar.visible && !over_any && l.splitter.contains(x, y) {
+        if self.sidebar_interactive() && !over_any && l.splitter.contains(x, y) {
             return Target::Splitter;
         }
         if let Some(tool) = hit(&self.hits.tree_tools, x, y) {
@@ -349,7 +349,7 @@ impl App {
 
         // 文件视图底部的大纲：按绘制时记下的位置找；分隔条由 `Target::Splitter` 处理。
         if self.layout.outline.contains(x, y) {
-            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
+            if self.sidebar_interactive() && self.layout.splitter.contains(x, y) {
                 return None;
             }
             return Some(hit(&self.hits.outline, x, y).map_or(Hover::None, Hover::Outline));
@@ -360,7 +360,7 @@ impl App {
         let panel = self.panel_rect();
         let over_overflow = self.over_result_overflow_row(y);
         let on_splitter =
-            self.panels.sidebar.visible && self.layout.splitter.contains(x, y) && !over_overflow;
+            self.sidebar_interactive() && self.layout.splitter.contains(x, y) && !over_overflow;
         let in_panel = panel.contains(x, y) || self.in_result_overflow(x, y);
 
         if !self.panel_shown() || !in_panel || on_splitter {

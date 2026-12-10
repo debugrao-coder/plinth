@@ -53,6 +53,12 @@ pub struct Sidebar {
     /// 侧栏是否因进入专注模式而自动收起，退出专注模式时自动恢复。
     pub(in crate::app) focus_hidden: bool,
     pub(in crate::app) motion: Option<SidebarMotion>,
+    /// 侧栏是否因鼠标移到窗口左边缘而临时滑出；滑出时浮在编辑区之上，不挤压正文。
+    pub(in crate::app) hover_reveal: bool,
+    /// 悬停滑出的过渡动画。
+    pub(in crate::app) hover_motion: Option<SidebarMotion>,
+    /// 鼠标移出侧栏后到点收回的时刻；鼠标回到侧栏时清空。
+    pub(in crate::app) hover_release_at: Option<Instant>,
     /// 侧栏当前显示文件树还是全局搜索。
     pub(crate) view: SidebarView,
     /// 写作侧栏文件区域当前显示文件树还是平铺笔记列表。
@@ -83,6 +89,9 @@ impl Default for Sidebar {
             auto_hidden: false,
             focus_hidden: false,
             motion: None,
+            hover_reveal: false,
+            hover_motion: None,
+            hover_release_at: None,
             view: SidebarView::Files,
             file_mode: SidebarFileMode::Tree,
             view_slide: None,

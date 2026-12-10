@@ -107,6 +107,7 @@ impl Layout {
     /// - `width`、`height`：窗口的逻辑大小。
     /// - `panel_width`：侧栏完全展开时的宽度。
     /// - `shown`：侧栏露出的比例，0 为隐藏，1 为完全展开，动画中介于两者之间。
+    /// - `overlay`：悬停滑出露出的比例，0 为收起，1 为完全滑出；只移动侧栏，不挤压编辑区。
     /// - `search_rows`：查找条的行数，0 为关闭，1 为只有查找，2 为查找加替换。
     /// - `picker_rows`：快速打开面板的结果行数，0 为关闭。
     /// - `gutter_width`：行号栏的宽度。
@@ -117,6 +118,7 @@ impl Layout {
         height: f32,
         panel_width: f32,
         shown: f32,
+        overlay: f32,
         search_rows: usize,
         picker_rows: usize,
         gutter_width: f32,
@@ -130,7 +132,10 @@ impl Layout {
             .min((width - 320.0).max(MIN_PANEL_WIDTH))
             .round();
         let visible_w = (full_w * shown.clamp(0.0, 1.0)).round();
-        let side_x = visible_w - full_w;
+        // 悬停滑出只把侧栏从左侧滑进来：编辑区仍从 `visible_w` 起算，正文不会跟着重排。
+        // 侧栏贴紧窗口左边缘，滑出最多到 0，不会被推到编辑区里面去。
+        let overlay_w = (full_w * overlay.clamp(0.0, 1.0)).round();
+        let side_x = (visible_w - full_w + overlay_w).min(0.0);
         let m = ISLAND_MARGIN;
         // 贴边布局：侧栏贴紧左边缘并从顶通到底，状态栏仅归属右侧编辑区一栏。
         let sidebar = Rect::new(side_x, 0.0, full_w, height);
@@ -141,9 +146,10 @@ impl Layout {
             sidebar.w,
             (height - sidebar_header.bottom()).max(0.0),
         );
-        // 侧栏动画进行中（`shown` 小于 1）不显示分隔条，因此不能拖动。
-        let splitter_w = if shown >= 1.0 { 4.0 } else { 0.0 };
-        let splitter = Rect::new(visible_w - 2.0, 0.0, splitter_w, height);
+        // 侧栏动画进行中（`shown` 小于 1）不显示分隔条，因此不能拖动；悬停滑出到位后可以拖。
+        let settled = shown >= 1.0 || overlay >= 1.0;
+        let splitter_w = if settled { 4.0 } else { 0.0 };
+        let splitter = Rect::new(side_x + full_w - 2.0, 0.0, splitter_w, height);
 
         let main_x = visible_w;
         let main_w = (width - main_x).max(0.0);

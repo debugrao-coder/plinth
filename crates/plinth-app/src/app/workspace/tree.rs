@@ -160,6 +160,8 @@ impl TreeMotion {
 
 impl App {
     /// 返回侧栏露出的比例：0 为隐藏，1 为完全展开，动画中介于两者之间。
+    ///
+    /// 只管固定显示的那一份：正文宽度按它排版，悬停滑出不会挤压正文。
     pub(in crate::app) fn sidebar_shown(&self) -> f32 {
         let target = if self.panels.sidebar.visible {
             1.0
@@ -170,6 +172,81 @@ impl App {
             return target;
         };
         motion.clock.between(motion.from, target)
+    }
+
+    /// 返回悬停滑出露出的比例：0 为收起，1 为完全滑出，动画中介于两者之间。
+    pub(in crate::app) fn sidebar_hover_shown(&self) -> f32 {
+        let target = if self.panels.sidebar.hover_reveal {
+            1.0
+        } else {
+            0.0
+        };
+        let Some(motion) = self.panels.sidebar.hover_motion else {
+            return target;
+        };
+        motion.clock.between(motion.from, target)
+    }
+
+    /// 侧栏当前是否参与交互：固定显示，或因鼠标悬停而临时滑出。
+    pub(in crate::app) fn sidebar_interactive(&self) -> bool {
+        self.panels.sidebar.visible || self.panels.sidebar.hover_reveal
+    }
+
+    /// 带动画地把侧栏滑出，用于鼠标移到编辑区左侧时的临时显示。
+    ///
+    /// 侧栏固定显示时不起作用：那一路走 [`Self::set_sidebar`]。收回走
+    /// [`Self::release_sidebar_hover`]，不立刻收，鼠标在右边缘抖动时不来回闪。
+    pub(in crate::app) fn set_sidebar_hover(&mut self, reveal: bool) {
+        if self.panels.sidebar.visible {
+            return;
+        }
+        self.panels.sidebar.hover_release_at = None;
+        if !reveal || self.panels.sidebar.hover_reveal {
+            return;
+        }
+        let from = self.sidebar_hover_shown();
+        self.panels.sidebar.hover_reveal = true;
+        self.panels.sidebar.hover_motion = self
+            .clock(SIDEBAR_ANIMATION)
+            .map(|clock| SidebarMotion { from, clock });
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 鼠标移出侧栏：延后一小段时间再收回，期间鼠标回到侧栏就取消。
+    pub(in crate::app) fn release_sidebar_hover(&mut self) {
+        if self.panels.sidebar.visible || !self.panels.sidebar.hover_reveal {
+            self.panels.sidebar.hover_release_at = None;
+            return;
+        }
+        if self.panels.sidebar.hover_release_at.is_none() {
+            self.panels.sidebar.hover_release_at = Some(Instant::now() + SIDEBAR_HOVER_RELEASE);
+        }
+    }
+
+    /// 立刻收回悬停滑出的侧栏，不等延迟：光标离开窗口、打开设置等场合用。
+    pub(in crate::app) fn retract_sidebar_hover(&mut self) {
+        self.panels.sidebar.hover_release_at = None;
+        if self.panels.sidebar.visible || !self.panels.sidebar.hover_reveal {
+            return;
+        }
+        let from = self.sidebar_hover_shown();
+        self.panels.sidebar.hover_reveal = false;
+        self.panels.sidebar.hover_motion = self
+            .clock(SIDEBAR_ANIMATION)
+            .map(|clock| SidebarMotion { from, clock });
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 延后收回的期限到了：鼠标仍没回到侧栏就收回。返回下一次要醒来的时刻。
+    pub(in crate::app) fn sidebar_hover_tick(&mut self, now: Instant) -> Option<Instant> {
+        let until = self.panels.sidebar.hover_release_at?;
+        if now < until {
+            return Some(until);
+        }
+        self.retract_sidebar_hover();
+        None
     }
 
     /// 用状态文件里记下的侧栏宽度（启动、新开窗口时）。
@@ -240,7 +317,16 @@ impl App {
     pub(in crate::app) fn set_sidebar(&mut self, visible: bool) {
         self.panels.sidebar.auto_hidden = false;
         self.panels.sidebar.focus_hidden = false;
+        // 固定显示或收起后，悬停滑出的那一份不再有意义：置位时并入，置空时一并收回。
+        let was_hover = self.panels.sidebar.hover_reveal;
+        self.panels.sidebar.hover_reveal = false;
+        self.panels.sidebar.hover_motion = None;
+        self.panels.sidebar.hover_release_at = None;
         if visible == self.panels.sidebar.visible {
+            if was_hover {
+                self.relayout();
+                self.request_redraw();
+            }
             return;
         }
 
@@ -336,7 +422,13 @@ impl App {
     }
 
     /// 顶栏里各视图切换图标的位置。
+    ///
+    /// 悬停滑出时这一排不出现：图标按侧栏固定显示的位置算，滑出时标签页从窗口左边开始排，
+    /// 图标会压在标签文字上，命中区域也会抢走标签页的点击。顶栏那条在滑出时归标签页。
     pub(crate) fn sidebar_tabs(&self) -> Vec<(Rect, crate::layout::SidebarView)> {
+        if !self.panels.sidebar.visible {
+            return Vec::new();
+        }
         let views: Vec<_> = self
             .sidebar_views()
             .into_iter()

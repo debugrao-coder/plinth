@@ -110,7 +110,7 @@ impl App {
             .into_iter()
             .flatten(),
         );
-        if self.panels.sidebar.visible {
+        if self.sidebar_interactive() {
             client.push(l.splitter);
         }
         if self.preview_switch_available() {

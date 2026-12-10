@@ -25,6 +25,7 @@ impl App {
     pub(crate) fn cursor_left(&mut self) {
         self.pointer.cursor_inside = false;
         self.panels.sidebar.hovered = false;
+        self.retract_sidebar_hover();
         self.sync_sidebar_footer();
         if self.tabs.width_lock.take().is_some() {
             self.request_redraw();
@@ -132,7 +133,10 @@ impl App {
             if self.panels.sidebar.view == crate::layout::SidebarView::Files {
                 self.restore_sidebar_view();
             }
-            if self.editor.workspace.is_none() && self.active_is_markdown() {
+            if self.editor.workspace.is_none()
+                && self.active_is_markdown()
+                && !self.sidebar_hover_reveal_enabled()
+            {
                 self.set_sidebar(true);
             }
         } else if self.editor.workspace.is_none() && self.panels.sidebar.visible {

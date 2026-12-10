@@ -229,6 +229,12 @@ pub(super) const COMMON: &[PresetRow] = &[
     row(MarkdownFocusMode, Markdown, &["f8"], &["f8"]),
     row(MarkdownTypewriterMode, Markdown, &["f9"], &["f9"]),
     row(
+        MarkdownWideMode,
+        Global,
+        &["alt+cmd+shift+w"],
+        &["ctrl+alt+shift+w"],
+    ),
+    row(
         MarkdownCopy,
         Markdown,
         &["alt+shift+cmd+c"],

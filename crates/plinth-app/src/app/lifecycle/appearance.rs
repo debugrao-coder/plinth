@@ -140,7 +140,19 @@ impl App {
     }
 
     /// 返回 Markdown 编辑窗口正文最大宽度（逻辑像素）；未设置时兼容旧配置或使用主题默认。
+    ///
+    /// 宽屏模式下不设上限：正文铺满当前可用的编辑区宽度，侧栏显示或隐藏时随之重算。
     pub(crate) fn markdown_content_width(&self) -> f32 {
+        if self.markdown_wide_mode() {
+            return f32::MAX;
+        }
+        self.markdown_configured_width()
+    }
+
+    /// 按配置算出正文宽度上限，不受宽屏模式影响。
+    ///
+    /// 导出和设置页用这一个：宽屏模式只改变窗口里的显示，导出的文件仍按用户选的档位排版。
+    pub(crate) fn markdown_configured_width(&self) -> f32 {
         if let Some(px) = self.config.markdown_content_width {
             return f32::from(px);
         }
@@ -154,6 +166,16 @@ impl App {
             plinth_config::TextWidth::Wide => crate::app::preview::markdown::laid::WIDE_WIDTH,
             plinth_config::TextWidth::Full => f32::MAX,
         }
+    }
+
+    /// 宽屏模式是否开启：正文铺满可用宽度，不受宽度档位约束。
+    pub(crate) fn markdown_wide_mode(&self) -> bool {
+        self.config.markdown_wide_mode == Some(true)
+    }
+
+    /// 侧栏收起时，鼠标移到窗口左边缘是否把侧栏临时滑出。
+    pub(crate) fn sidebar_hover_reveal_enabled(&self) -> bool {
+        self.config.ui_sidebar_hover_reveal != Some(false)
     }
 
     /// 返回 Markdown 正文字间距（em）；未设置时使用主题默认。

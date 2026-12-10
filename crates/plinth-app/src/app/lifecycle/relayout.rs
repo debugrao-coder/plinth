@@ -88,6 +88,7 @@ impl App {
             h,
             panel,
             shown,
+            self.sidebar_hover_shown(),
             rows,
             picker_rows,
             self.gutter_width(),

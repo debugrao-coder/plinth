@@ -34,6 +34,36 @@ impl App {
         self.request_redraw();
     }
 
+    /// 侧栏自动隐藏时，鼠标进入编辑区左侧的热区就把侧栏滑出；移出侧栏后延后收回。
+    ///
+    /// 侧栏固定显示时不做任何事；起始主页和拖动期间不改变滑出状态，避免误触和拖到一半收走。
+    fn sync_sidebar_hover_reveal(&mut self, x: f32, y: f32) {
+        // 拖动期间保持现状：拖分隔条或拖文件时侧栏不该中途收走，拖选文字时也不该滑出。
+        if !matches!(self.pointer.drag, Drag::None) {
+            return;
+        }
+        if self.panels.sidebar.visible {
+            return;
+        }
+        if self.is_start_home() || !self.sidebar_hover_reveal_enabled() {
+            self.retract_sidebar_hover();
+            return;
+        }
+        // 热区贴着编辑区左侧，从窗口的缩放边框之后起算：去左边缘调窗口大小不会误触发。
+        let editor = self.layout.editor;
+        let inset = crate::app::lifecycle::title_bar::RESIZE_EDGE.max(8.0);
+        let hot = x >= editor.x + inset
+            && x <= editor.x + crate::theme::SIDEBAR_HOVER_ZONE
+            && y >= editor.y
+            && y <= editor.bottom();
+        let inside = self.layout.sidebar.right() > 0.0 && self.layout.sidebar.contains(x, y);
+        if inside || hot {
+            self.set_sidebar_hover(true);
+        } else {
+            self.release_sidebar_hover();
+        }
+    }
+
     /// 记录鼠标所在的 Markdown 预览代码块、图片和表格悬停控件。
     pub(in crate::app) fn track_code_hover(&mut self, x: f32, y: f32) {
         let code = (self.hits.markdown_codes.iter()).position(|r| r.contains(x, y));
@@ -71,8 +101,9 @@ impl App {
         if self.markdown_focus() && (y <= TOP_BAR_END + 12.0) != prev_top {
             self.request_redraw();
         }
+        self.sync_sidebar_hover_reveal(x, y);
         self.panels.sidebar.hovered =
-            self.panels.sidebar.visible && self.layout.sidebar.contains(x, y);
+            self.sidebar_interactive() && self.layout.sidebar.contains(x, y);
         self.sync_sidebar_footer();
         self.update_scrollbar_hover(x, y);
         self.track_pdf_tools(x, y);
@@ -180,7 +211,7 @@ impl App {
                 // 收起时宽度恢复为拖动前的值，之后用 `⌘B` 打开时仍为拖动前的宽度。
                 let width = start_width + x - start_x;
                 if width < MIN_PANEL_WIDTH / 2.0 {
-                    if self.panels.sidebar.visible {
+                    if self.sidebar_interactive() {
                         self.panels.sidebar.width = start_width;
                         self.set_sidebar(false);
                         if self.focus_in_sidebar() {

@@ -347,6 +347,8 @@ pub enum Setting {
     RenderWhitespace,
     /// 文件树把连续的单子目录合并显示为一行。
     CompactFolders,
+    /// 侧栏自动隐藏：默认收起，鼠标移到编辑区左侧时滑出，移开后收回（`ui.sidebarHoverReveal`）。
+    SidebarAutoHide,
     /// 预览标签：在文件树中单击文件时在预览标签中打开。
     PreviewOnClick,
     /// macOS 上将 Plinth 设为 `.md` / `.markdown` 的系统默认打开方式。
@@ -357,6 +359,8 @@ pub enum Setting {
     MarkdownPreserveLineBreaks,
     /// 编辑 Markdown 时淡化光标所在段落以外的文字（`markdown.focusMode`）。
     MarkdownFocus,
+    /// 宽屏模式：正文始终铺满可用宽度，随侧栏显隐自动重算（`markdown.wideMode`）。
+    MarkdownWideMode,
     /// 编辑 Markdown 时光标所在的行停在中间（`markdown.typewriterMode`）。
     MarkdownTypewriter,
     /// 定时检查更新。

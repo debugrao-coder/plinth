@@ -209,6 +209,7 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
         MarkdownSourceMode.into(),
         ToggleReadOnly.into(),
         MarkdownFocusMode.into(),
+        MarkdownWideMode.into(),
         MarkdownTypewriterMode.into(),
         Divider,
         ToggleSidebar.into(),

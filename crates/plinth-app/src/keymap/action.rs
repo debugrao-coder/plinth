@@ -135,6 +135,8 @@ pub enum Action {
     MarkdownImage,
     /// Markdown 中切换专注模式。
     MarkdownFocusMode,
+    /// 切换宽屏模式：正文铺满可用宽度，随侧栏显隐自动重算。
+    MarkdownWideMode,
     /// Markdown 中切换打字机模式。
     MarkdownTypewriterMode,
     /// Markdown 中粘贴为纯文本。
@@ -238,6 +240,8 @@ pub enum Action {
     FindInFolder,
 
     ToggleSidebar,
+    /// 切换侧栏自动隐藏：开启时默认收起、鼠标滑出；关闭时侧栏常驻。
+    ToggleSidebarAutoHide,
     FocusSidebar,
     ShowFiles,
     ShowOutline,
@@ -447,6 +451,7 @@ impl Action {
             MarkdownLink => t!("cmd-markdown-link"),
             MarkdownImage => t!("cmd-markdown-image"),
             MarkdownFocusMode => t!("cmd-markdown-focus-mode"),
+            MarkdownWideMode => t!("cmd-markdown-wide-mode"),
             MarkdownTypewriterMode => t!("cmd-markdown-typewriter-mode"),
             MarkdownPastePlain => t!("cmd-markdown-paste-plain"),
             MarkdownCopy => t!("cmd-markdown-copy"),
@@ -538,6 +543,7 @@ impl Action {
             PreviewSelected => t!("cmd-preview-selected"),
             FindInFolder => t!("cmd-find-in-folder"),
             ToggleSidebar => t!("cmd-toggle-sidebar"),
+            ToggleSidebarAutoHide => t!("cmd-toggle-sidebar-auto-hide"),
             FocusSidebar => t!("cmd-focus-sidebar"),
             ShowFiles => t!("cmd-show-files"),
             ShowOutline => t!("cmd-show-outline"),
@@ -751,9 +757,11 @@ impl Action {
             | PreviewSelected
             | FindInFolder => Group::Tree,
             ToggleSidebar
+            | ToggleSidebarAutoHide
             | FocusSidebar
             | ShowFiles
             | ShowOutline
+            | MarkdownWideMode
             | IncreaseFontSize
             | DecreaseFontSize
             | ResetFontSize
@@ -1163,6 +1171,7 @@ pub const ACTIONS: &[Action] = {
         MarkdownLink,
         MarkdownImage,
         MarkdownFocusMode,
+        MarkdownWideMode,
         MarkdownTypewriterMode,
         MarkdownPastePlain,
         MarkdownCopy,
@@ -1236,6 +1245,7 @@ pub const ACTIONS: &[Action] = {
         PreviewSelected,
         FindInFolder,
         ToggleSidebar,
+        ToggleSidebarAutoHide,
         FocusSidebar,
         ShowFiles,
         ShowOutline,

@@ -83,11 +83,13 @@ impl Setting {
             Setting::RenderWhitespace => t!("settings-render-whitespace"),
             Setting::Outline => t!("settings-outline"),
             Setting::CompactFolders => t!("settings-compact-folders"),
+            Setting::SidebarAutoHide => t!("settings-sidebar-auto-hide"),
             Setting::PreviewOnClick => t!("settings-preview-on-click"),
             Setting::DefaultMarkdownApp => t!("settings-default-markdown-app"),
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
             Setting::MarkdownPreserveLineBreaks => t!("settings-markdown-preserve-line-breaks"),
             Setting::MarkdownFocus => t!("settings-markdown-focus"),
+            Setting::MarkdownWideMode => t!("settings-markdown-wide-mode"),
             Setting::MarkdownTypewriter => t!("settings-markdown-typewriter"),
             Setting::CheckUpdates => t!("settings-check-updates"),
             Setting::Version => t!("settings-version"),
@@ -241,6 +243,7 @@ impl Setting {
             | Setting::WholeLines
             | Setting::Minimap
             | Setting::Outline
+            | Setting::SidebarAutoHide
             | Setting::LineNumbers
             | Setting::DiffInline
             | Setting::ExperimentalAgent
@@ -250,6 +253,7 @@ impl Setting {
             | Setting::MarkdownLineNumbers
             | Setting::MarkdownPreserveLineBreaks
             | Setting::MarkdownFocus
+            | Setting::MarkdownWideMode
             | Setting::MarkdownTypewriter
             | Setting::CheckUpdates
             | Setting::SystemProxy

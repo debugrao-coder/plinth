@@ -54,6 +54,10 @@ pub struct Config {
     pub ui_animations: Option<bool>,
     /// 是否始终显示标签栏（开启后即使只打开一篇文档也显示标签栏，并在新标签页打开侧栏文档）。
     pub ui_persistent_tabs: Option<bool>,
+    /// 侧栏收起时，鼠标移到窗口左边缘是否把侧栏临时滑出（移开后自动收回），默认为是。
+    ///
+    /// 滑出的侧栏浮在编辑区之上，不挤压正文；固定显示的侧栏不受影响。
+    pub ui_sidebar_hover_reveal: Option<bool>,
     /// 制表符的显示宽度（空格数）；文件用制表符缩进时，也是每级缩进的宽度。
     ///
     /// 空格缩进的宽度不取此值，按文件内容判断，判断不出时用语言的默认缩进。
@@ -121,6 +125,10 @@ pub struct Config {
     pub markdown_line_height: Option<f32>,
     /// Markdown 编辑窗口正文最大宽度（逻辑像素）；未设置时跟随主题默认。
     pub markdown_content_width: Option<u16>,
+    /// 宽屏模式：正文始终铺满可用宽度，随侧栏的显示和隐藏自动重算，默认为否。
+    ///
+    /// 开启后不再受 `contentWidth` 和 `textWidth` 的上限约束；关闭后恢复原来的宽度档位。
+    pub markdown_wide_mode: Option<bool>,
     /// Markdown 段落间距（em）；未设置时跟随主题默认。
     pub markdown_paragraph_spacing: Option<f32>,
     /// Markdown 正文的附加字间距（em）。
@@ -742,6 +750,7 @@ impl Config {
         bool_field!("animations", ui_animations),
         bool_field!("persistentTabs", ui_persistent_tabs),
         bool_field!("menuButton", ui_menu_button),
+        bool_field!("sidebarHoverReveal", ui_sidebar_hover_reveal),
         Field {
             // 已移除性能悬浮监控：兼容旧配置文件，静默忽略并在写回时省略。
             key: "perfHud",
@@ -871,6 +880,7 @@ impl Config {
         bool_field!("lineNumbers", markdown_line_numbers),
         bool_field!("shortcuts", markdown_shortcuts),
         bool_field!("focusMode", markdown_focus),
+        bool_field!("wideMode", markdown_wide_mode),
         bool_field!("typewriterMode", markdown_typewriter),
         bool_field!("preserveLineBreaks", markdown_preserve_line_breaks),
         bool_field!("selectionToolbar", markdown_selection_toolbar),

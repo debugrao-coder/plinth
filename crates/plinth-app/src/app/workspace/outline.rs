@@ -430,7 +430,10 @@ impl App {
         }
         self.set_sidebar_view(SidebarView::Outline);
         self.panels.sidebar.auto_hidden = false;
-        self.set_sidebar(true);
+        // 焦点留在编辑区：自动隐藏开启时不为此固定显示侧栏，鼠标滑出就能看到大纲。
+        if !self.sidebar_hover_reveal_enabled() {
+            self.set_sidebar(true);
+        }
         self.focus = Focus::Editor;
         self.sync_outline(Instant::now());
         self.relayout();

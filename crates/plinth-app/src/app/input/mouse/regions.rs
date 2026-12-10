@@ -236,7 +236,7 @@ impl App {
         }
 
         if self.layout.outline.contains(x, y) {
-            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
+            if self.sidebar_interactive() && self.layout.splitter.contains(x, y) {
                 return false;
             }
             if let Some(target) = hit(&self.hits.outline, x, y) {
@@ -253,7 +253,7 @@ impl App {
         }
 
         // 分隔条在侧栏右边缘，由后面的分支处理；写全名的结果行覆盖在分隔条之上。
-        if self.panels.sidebar.visible
+        if self.sidebar_interactive()
             && self.layout.splitter.contains(x, y)
             && !self.over_result_overflow_row(y)
         {
