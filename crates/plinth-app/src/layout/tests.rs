@@ -178,7 +178,7 @@ fn the_sidebar_toggle_stays_next_to_the_traffic_lights() {
     // 侧栏展开、收起、动画途中，开关都在同一个位置：图标可见的左边缘与红绿灯右端相隔
     // `LIGHTS_GAP`；macOS 26 的红绿灯右端是 80。
     let layouts = [1.0, 0.5, 0.1, 0.0]
-        .map(|shown| Layout::compute(1000.0, 600.0, 260.0, shown, 0, 0, 40.0, STATUS_HEIGHT));
+        .map(|shown| Layout::compute(1000.0, 600.0, 260.0, shown, 0.0, 0, 0, 40.0, STATUS_HEIGHT));
     for l in &layouts {
         assert_eq!(l.sidebar_button, layouts[0].sidebar_button);
     }
@@ -210,6 +210,7 @@ fn the_sidebar_toggle_stays_next_to_the_traffic_lights() {
         600.0,
         MIN_PANEL_WIDTH,
         1.0,
+        0.0,
         0,
         0,
         40.0,
@@ -236,7 +237,7 @@ fn the_sidebar_toggle_stays_next_to_the_traffic_lights() {
 
 #[test]
 fn hidden_sidebar_moves_button_next_to_traffic_lights() {
-    let layout = Layout::compute(1000.0, 600.0, 260.0, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
+    let layout = Layout::compute(1000.0, 600.0, 260.0, 0.0, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
     assert!(layout.sidebar.right() <= 0.0);
     assert_eq!(layout.editor.x, 0.0);
     assert_eq!(
@@ -252,10 +253,10 @@ fn hidden_sidebar_moves_button_next_to_traffic_lights() {
 
 #[test]
 fn sidebar_slides_during_animation() {
-    let open = Layout::compute(1000.0, 600.0, 260.0, 1.0, 0, 0, 40.0, STATUS_HEIGHT);
-    let half = Layout::compute(1000.0, 600.0, 260.0, 0.5, 0, 0, 40.0, STATUS_HEIGHT);
-    let tiny = Layout::compute(1000.0, 600.0, 260.0, 0.1, 0, 0, 40.0, STATUS_HEIGHT);
-    let closed = Layout::compute(1000.0, 600.0, 260.0, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
+    let open = Layout::compute(1000.0, 600.0, 260.0, 1.0, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
+    let half = Layout::compute(1000.0, 600.0, 260.0, 0.5, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
+    let tiny = Layout::compute(1000.0, 600.0, 260.0, 0.1, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
+    let closed = Layout::compute(1000.0, 600.0, 260.0, 0.0, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
 
     // 侧栏整列保持原宽滑出，右边缘紧贴编辑区左边缘。
     assert_eq!((half.sidebar.w, half.sidebar.right()), (260.0, 130.0));
@@ -273,13 +274,33 @@ fn sidebar_slides_during_animation() {
 }
 
 #[test]
+fn hover_overlay_slides_the_sidebar_over_the_editor() {
+    // 侧栏收起、悬停滑出到位：侧栏回到窗口左边缘，编辑区仍从 0 起算，正文不重排。
+    let out = Layout::compute(1000.0, 600.0, 260.0, 0.0, 1.0, 0, 0, 40.0, STATUS_HEIGHT);
+    assert_eq!((out.sidebar.x, out.sidebar.right()), (0.0, 260.0));
+    assert_eq!(out.editor.x, 0.0);
+    assert!(out.splitter.w > 0.0);
+
+    // 滑出一半：侧栏半露，编辑区同样不动；没到位时分隔条不可拖。
+    let half = Layout::compute(1000.0, 600.0, 260.0, 0.0, 0.5, 0, 0, 40.0, STATUS_HEIGHT);
+    assert_eq!(half.sidebar.right(), 130.0);
+    assert_eq!(half.editor.x, 0.0);
+    assert_eq!(half.splitter.w, 0.0);
+
+    // 侧栏固定显示时悬停滑出不起作用：两者不叠加，侧栏不会挪出窗口左边。
+    let pinned = Layout::compute(1000.0, 600.0, 260.0, 1.0, 1.0, 0, 0, 40.0, STATUS_HEIGHT);
+    assert_eq!(pinned.sidebar.x, 0.0);
+    assert_eq!(pinned.editor.x, 260.0);
+}
+
+#[test]
 fn dragging_the_splitter_keeps_the_sidebar_in_place() {
     // 拖动分隔条时宽度带小数（来自鼠标位置）。侧栏始终贴紧窗口左边缘（0），
     // 右边缘与编辑区左边缘紧接，都在整像素上；宽度逐步增大时编辑区只向右移动，不会回跳。
     let mut last = 0.0;
     for i in 0..=40 {
         let width = 260.0 + i as f32 * 0.125;
-        let l = Layout::compute(1000.0, 600.0, width, 1.0, 0, 0, 40.0, STATUS_HEIGHT);
+        let l = Layout::compute(1000.0, 600.0, width, 1.0, 0.0, 0, 0, 40.0, STATUS_HEIGHT);
         for rect in [l.sidebar, l.sidebar_header, l.tree] {
             assert_eq!(rect.x, 0.0, "{width}");
         }
@@ -317,7 +338,7 @@ fn tree_rows_during_folder_animation() {
 
 #[test]
 fn search_floats_inside_editor() {
-    let layout = Layout::compute(1000.0, 600.0, 260.0, 1.0, 1, 0, 40.0, STATUS_HEIGHT);
+    let layout = Layout::compute(1000.0, 600.0, 260.0, 1.0, 0.0, 1, 0, 40.0, STATUS_HEIGHT);
     assert!(layout.search.x > layout.editor.x && layout.search.right() < layout.editor.right());
     assert_eq!(layout.text.y, layout.editor.y);
     assert!(layout.sidebar_button.right() <= layout.sidebar.right());
@@ -346,7 +367,7 @@ fn search_floats_inside_editor() {
     assert_eq!(parts.button_at(parts.field.x + 20.0, cy), None);
 
     // 展开替换后第二行在第一行下面，按钮和第一行右端对齐。
-    let layout = Layout::compute(1000.0, 600.0, 260.0, 1.0, 2, 0, 40.0, STATUS_HEIGHT);
+    let layout = Layout::compute(1000.0, 600.0, 260.0, 1.0, 0.0, 2, 0, 40.0, STATUS_HEIGHT);
     let parts = SearchParts::new(layout.search);
     assert_eq!(layout.search.h, 2.0 * BAR_HEIGHT);
     assert_eq!(parts.replace_field.y, layout.search.y + BAR_HEIGHT);

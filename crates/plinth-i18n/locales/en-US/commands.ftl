@@ -85,6 +85,7 @@ cmd-markdown-table = Markdown: Insert Table
 cmd-markdown-link = Markdown: Insert Link
 cmd-markdown-image = Markdown: Insert Image
 cmd-markdown-focus-mode = Markdown: Toggle Focus Mode
+cmd-markdown-wide-mode = Markdown: Toggle Wide Mode
 cmd-markdown-typewriter-mode = Markdown: Toggle Typewriter Mode
 cmd-markdown-paste-plain = Markdown: Paste as Plain Text
 cmd-markdown-copy = Copy as Markdown

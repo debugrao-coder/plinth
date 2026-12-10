@@ -88,6 +88,7 @@ impl Setting {
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
             Setting::MarkdownPreserveLineBreaks => t!("settings-markdown-preserve-line-breaks"),
             Setting::MarkdownFocus => t!("settings-markdown-focus"),
+            Setting::MarkdownWideMode => t!("settings-markdown-wide-mode"),
             Setting::MarkdownTypewriter => t!("settings-markdown-typewriter"),
             Setting::CheckUpdates => t!("settings-check-updates"),
             Setting::Version => t!("settings-version"),
@@ -250,6 +251,7 @@ impl Setting {
             | Setting::MarkdownLineNumbers
             | Setting::MarkdownPreserveLineBreaks
             | Setting::MarkdownFocus
+            | Setting::MarkdownWideMode
             | Setting::MarkdownTypewriter
             | Setting::CheckUpdates
             | Setting::SystemProxy

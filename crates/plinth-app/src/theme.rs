@@ -344,6 +344,10 @@ pub const DEFAULT_PANEL_WIDTH: f32 = 300.0;
 pub const MIN_PANEL_WIDTH: f32 = 230.0;
 /// 窗口宽度窄于该阈值时自动收起侧栏，避免编辑区被挤压到不足 `320` 逻辑像素。
 pub const SIDEBAR_AUTO_HIDE_WIDTH: f32 = MIN_PANEL_WIDTH + 320.0;
+/// 侧栏收起时，鼠标进入窗口左边缘这一宽度内（逻辑像素）就把侧栏临时滑出。
+///
+/// 取值要明显小于窗口的缩放边框，否则鼠标在边缘调整窗口大小时会误触发滑出。
+pub const SIDEBAR_HOVER_ZONE: f32 = 5.0;
 /// 专注模式中光标所在段落以外的内容的不透明度：文字仍能看清，又明显淡于正在写的段落。
 pub const FOCUS_DIM: f32 = 0.35;
 /// 文件树一行的高度。

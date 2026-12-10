@@ -940,6 +940,7 @@ impl App {
             Setting::MarkdownLineNumbers => self.markdown_line_numbers_on(),
             Setting::MarkdownPreserveLineBreaks => self.markdown_preserve_line_breaks(),
             Setting::MarkdownFocus => self.config.markdown_focus == Some(true),
+            Setting::MarkdownWideMode => self.markdown_wide_mode(),
             Setting::MarkdownTypewriter => self.config.markdown_typewriter == Some(true),
             Setting::CheckUpdates => self.config.update_auto_check != Some(false),
             Setting::SystemProxy => self.config.system_proxy != Some(false),
@@ -1039,6 +1040,7 @@ impl App {
                 self.advance_markdown();
             }
             Setting::MarkdownFocus => self.config.markdown_focus = Some(on),
+            Setting::MarkdownWideMode => self.config.markdown_wide_mode = Some(on),
             Setting::MarkdownTypewriter => self.config.markdown_typewriter = Some(on),
             Setting::CheckUpdates => self.config.update_auto_check = Some(on),
             Setting::SystemProxy => {

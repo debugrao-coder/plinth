@@ -30,6 +30,7 @@ mod pictures;
 mod preview;
 mod settings;
 mod shots;
+mod sidebar_hover;
 mod status;
 mod sync;
 mod table;

@@ -357,6 +357,8 @@ pub enum Setting {
     MarkdownPreserveLineBreaks,
     /// 编辑 Markdown 时淡化光标所在段落以外的文字（`markdown.focusMode`）。
     MarkdownFocus,
+    /// 宽屏模式：正文始终铺满可用宽度，随侧栏显隐自动重算（`markdown.wideMode`）。
+    MarkdownWideMode,
     /// 编辑 Markdown 时光标所在的行停在中间（`markdown.typewriterMode`）。
     MarkdownTypewriter,
     /// 定时检查更新。

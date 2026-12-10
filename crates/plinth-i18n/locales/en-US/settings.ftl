@@ -147,6 +147,7 @@ settings-markdown-line-numbers = Markdown Line Numbers
 settings-markdown-preserve-line-breaks = Preserve Single Line Breaks
 settings-markdown-preserve-line-breaks-desc = Render single newlines in paragraphs as visible line breaks; turn off to fold soft line breaks per CommonMark.
 settings-markdown-focus = Focus Mode
+settings-markdown-wide-mode = Wide Mode
 settings-markdown-typewriter = Typewriter Mode
 settings-text-width-standard = Standard
 settings-text-width-wide = Wide

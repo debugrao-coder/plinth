@@ -179,6 +179,7 @@ impl SettingsPage {
                         Setting::MarkdownLineNumbers,
                         Setting::MarkdownPreserveLineBreaks,
                         Setting::MarkdownFocus,
+                        Setting::MarkdownWideMode,
                         Setting::MarkdownTypewriter,
                     ],
                 ),

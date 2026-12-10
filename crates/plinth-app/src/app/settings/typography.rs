@@ -41,8 +41,10 @@ impl App {
                 .markdown_content_width
                 .map(|w| w.to_string())
                 .or_else(|| {
-                    (self.config.markdown_text_width != Some(plinth_config::TextWidth::Full))
-                        .then(|| format!("{:.0}", self.markdown_content_width()))
+                    // 宽屏模式或「全宽」档下正文没有上限，不给出可编辑的数值。
+                    (!self.markdown_wide_mode()
+                        && self.config.markdown_text_width != Some(plinth_config::TextWidth::Full))
+                    .then(|| format!("{:.0}", self.markdown_content_width()))
                 }),
             Setting::ParagraphSpacing => Some(format_plain_number(self.markdown_paragraph_gap())),
             _ => None,

@@ -102,6 +102,7 @@ impl App {
             ToggleReadOnly => doc.is_some_and(|doc| doc.is_locked()),
             MarkdownSourceMode => doc.is_some_and(|doc| doc.preview_mode() == PreviewMode::Source),
             MarkdownFocusMode => self.config.markdown_focus.unwrap_or(false),
+            MarkdownWideMode => self.markdown_wide_mode(),
             MarkdownTypewriterMode => self.config.markdown_typewriter.unwrap_or(false),
             ToggleAttribution => doc.is_some_and(|doc| self.attribution_highlights_visible(doc.id)),
             _ => false,

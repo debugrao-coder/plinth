@@ -147,6 +147,7 @@ settings-markdown-line-numbers = Markdown 行号
 settings-markdown-preserve-line-breaks = 保留普通换行
 settings-markdown-preserve-line-breaks-desc = 将段落中的单个换行直接渲染为可见换行；关闭后按 CommonMark 规则折叠软换行。
 settings-markdown-focus = 专注模式
+settings-markdown-wide-mode = 宽屏模式
 settings-markdown-typewriter = 打字机模式
 settings-text-width-standard = 标准
 settings-text-width-wide = 较宽

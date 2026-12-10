@@ -96,6 +96,7 @@ impl Action {
             MarkdownLink => "Markdown: Insert Link",
             MarkdownImage => "Markdown: Insert Image",
             MarkdownFocusMode => "Markdown: Toggle Focus Mode",
+            MarkdownWideMode => "Markdown: Toggle Wide Mode",
             MarkdownTypewriterMode => "Markdown: Toggle Typewriter Mode",
             MarkdownPastePlain => "Markdown: Paste as Plain Text",
             MarkdownCopy => "Copy as Markdown",

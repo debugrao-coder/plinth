@@ -85,6 +85,7 @@ cmd-markdown-table = Markdown：插入表格
 cmd-markdown-link = Markdown：插入链接
 cmd-markdown-image = Markdown：插入图片
 cmd-markdown-focus-mode = Markdown：切换专注模式
+cmd-markdown-wide-mode = Markdown：切换宽屏模式
 cmd-markdown-typewriter-mode = Markdown：切换打字机模式
 cmd-markdown-paste-plain = Markdown：粘贴为纯文本
 cmd-markdown-copy = 复制为 Markdown

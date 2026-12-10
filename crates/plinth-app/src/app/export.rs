@@ -308,7 +308,7 @@ impl App {
                 base_size: self.markdown_base_size(),
                 line_height: self.markdown_line_height(),
                 letter_spacing: self.markdown_letter_spacing(),
-                content_width: self.markdown_content_width(),
+                content_width: self.markdown_configured_width(),
                 page_size_css,
             },
         };

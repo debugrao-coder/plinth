@@ -417,6 +417,7 @@ impl App {
             MarkdownLink => self.markdown_link(false),
             MarkdownImage => self.markdown_link(true),
             MarkdownFocusMode => self.settings_toggle(crate::layout::Setting::MarkdownFocus),
+            MarkdownWideMode => self.settings_toggle(crate::layout::Setting::MarkdownWideMode),
             MarkdownPastePlain => self.paste_plain(),
             MarkdownCopy => {
                 self.copy_note_selection(true);

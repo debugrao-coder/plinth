@@ -135,6 +135,8 @@ pub enum Action {
     MarkdownImage,
     /// Markdown 中切换专注模式。
     MarkdownFocusMode,
+    /// 切换宽屏模式：正文铺满可用宽度，随侧栏显隐自动重算。
+    MarkdownWideMode,
     /// Markdown 中切换打字机模式。
     MarkdownTypewriterMode,
     /// Markdown 中粘贴为纯文本。
@@ -447,6 +449,7 @@ impl Action {
             MarkdownLink => t!("cmd-markdown-link"),
             MarkdownImage => t!("cmd-markdown-image"),
             MarkdownFocusMode => t!("cmd-markdown-focus-mode"),
+            MarkdownWideMode => t!("cmd-markdown-wide-mode"),
             MarkdownTypewriterMode => t!("cmd-markdown-typewriter-mode"),
             MarkdownPastePlain => t!("cmd-markdown-paste-plain"),
             MarkdownCopy => t!("cmd-markdown-copy"),
@@ -754,6 +757,7 @@ impl Action {
             | FocusSidebar
             | ShowFiles
             | ShowOutline
+            | MarkdownWideMode
             | IncreaseFontSize
             | DecreaseFontSize
             | ResetFontSize
@@ -1163,6 +1167,7 @@ pub const ACTIONS: &[Action] = {
         MarkdownLink,
         MarkdownImage,
         MarkdownFocusMode,
+        MarkdownWideMode,
         MarkdownTypewriterMode,
         MarkdownPastePlain,
         MarkdownCopy,

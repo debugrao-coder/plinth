@@ -113,7 +113,7 @@ impl App {
         let target = if let Some(doc) = document {
             MenuTarget::Tab(doc.id)
         } else if self.sidebar_flat_list()
-            && self.panels.sidebar.visible
+            && self.sidebar_interactive()
             && self.layout.tree.contains(x, y)
             && self.editor.workspace.is_some()
         {
@@ -123,7 +123,7 @@ impl App {
                 .and_then(|i| self.panels.sidebar.flat_notes.items.get(i))
                 .map(|item| item.path.clone());
             MenuTarget::Tree(path)
-        } else if self.panels.sidebar.visible
+        } else if self.sidebar_interactive()
             && self.layout.sidebar.contains(x, y)
             && self
                 .notebook_folder_heading()
@@ -135,7 +135,7 @@ impl App {
             self.focus = Focus::Tree;
             MenuTarget::Tree(None)
         } else if self.sidebar_flat_list()
-            && self.panels.sidebar.visible
+            && self.sidebar_interactive()
             && self.layout.tree.contains(x, y)
             && self.editor.workspace.is_some()
         {
@@ -145,7 +145,7 @@ impl App {
                 .and_then(|i| self.panels.sidebar.flat_notes.items.get(i))
                 .map(|item| item.path.clone());
             MenuTarget::Tree(path)
-        } else if self.panels.sidebar.visible
+        } else if self.sidebar_interactive()
             && self.panels.sidebar.view == SidebarView::Files
             && (self.layout.tree.contains(x, y) || self.in_tree_overflow(x, y))
             && self.editor.workspace.is_some()
