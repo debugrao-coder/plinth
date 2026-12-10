@@ -182,6 +182,59 @@ fn turning_auto_hide_off_restores_the_always_open_sidebar() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 把主题颜色换算成帧缓冲里的 `0xRRGGBB`。
+fn packed(color: plinth_render::Color) -> u32 {
+    let channel = |v: f32| (v * 255.0).round() as u32;
+    channel(color.r) << 16 | channel(color.g) << 8 | channel(color.b)
+}
+
+#[test]
+fn the_hovered_sidebar_covers_the_body_underneath_it() {
+    let dir = sample_folder("sidebar-hover-covers");
+    let mut app = autohide_app(&dir.join("short.rs"), false);
+    app.set_sidebar(false);
+    paint(&mut app);
+
+    app.on_mouse_move(HOT, 400.0);
+    paint(&mut app);
+    assert!(app.panels.sidebar.hover_reveal);
+
+    let sidebar_bg = packed(app.palette.sidebar_bg);
+    let editor_bg = packed(app.palette.editor_bg);
+    assert_ne!(sidebar_bg, editor_bg, "两种底色要能区分开");
+
+    let image = app.frame.renderer.as_ref().unwrap().image().unwrap();
+    let width = image.width as usize;
+    // 侧栏正文那一块里不能漏出编辑区的底色：浮层不铺底色时整块都是它，正文和文件树的文字
+    // 就叠在一起。顶栏那条归标签页，底部的状态栏在浮层之后画，两头都不算侧栏。
+    let sidebar = app.layout.sidebar;
+    let rows = (crate::theme::TOP_BAR_END * SCALE) as usize..(app.layout.status.y * SCALE) as usize;
+    let cols = (sidebar.x * SCALE) as usize..(sidebar.right() * SCALE) as usize;
+    let mut leaked = 0;
+    let mut covered = 0;
+    for row in rows {
+        for col in cols.clone() {
+            let pixel = image.pixels[row * width + col] & 0xff_ffff;
+            if pixel == editor_bg {
+                leaked += 1;
+            }
+            if pixel == sidebar_bg {
+                covered += 1;
+            }
+        }
+    }
+    assert_eq!(leaked, 0, "浮层侧栏里漏出了 {leaked} 个编辑区底色像素");
+    assert!(covered > 0, "浮层侧栏应当铺上自己的底色");
+
+    // 顶栏那条归标签页：滑出时视图切换图标不出现，命中区域也不会抢走标签页的点击。
+    assert!(app.sidebar_tabs().is_empty());
+    app.set_sidebar(true);
+    paint(&mut app);
+    assert!(!app.sidebar_tabs().is_empty());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn wide_mode_drops_the_width_cap_and_export_keeps_the_configured_one() {
     let dir = sample_folder("wide-mode");

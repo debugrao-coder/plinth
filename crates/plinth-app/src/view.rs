@@ -67,7 +67,7 @@ use overlays::{
 use status::draw_status;
 use workspace::sidebar::{
     draw_app_menu_button, draw_sidebar, draw_sidebar_button, draw_sidebar_overlay_shadow,
-    draw_tree_overflow, draw_tree_overflow_closing, tree_overflow,
+    draw_tree_overflow, draw_tree_overflow_closing, sidebar_overlay_body, tree_overflow,
 };
 use workspace::top_bar::{
     draw_settings_button, draw_terminal_button, draw_top_bar, draw_window_controls,
@@ -284,6 +284,9 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_pane_dividers(app, frame);
     if overlay_sidebar {
         draw_sidebar_overlay_shadow(app, frame);
+        // 浮层自带底色：整块侧栏底色只在 `frame.base()` 里铺过一次，随后被从 x=0 起铺的顶栏和
+        // 编辑区底色盖掉。这里不补，文件树的文字就直接画在正文像素上。
+        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
         draw_sidebar(app, frame);
     }
     draw_terminal_button(app, frame);
