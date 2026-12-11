@@ -326,14 +326,8 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
         frame.with_opacity(opacity, |frame| {
             if ghost.active {
                 let full = Rect::new(tab.x, tab.y, ghost.width, tab.h);
-                draw_connected_tab_fill(
-                    frame,
-                    full,
-                    p.editor_bg,
-                    p.chrome_border(),
-                    clip,
-                    flare_clip,
-                );
+                let pill = Rect::new(full.x, full.y + 1.0, full.w, (full.h - 5.0).max(0.0));
+                frame.rect_clipped(pill, p.tab_fill, RADIUS_TAB, clip);
             }
             let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
             let text_x = draw_file_icon(frame, p, icon, &ghost.icon, clip) + 7.0;
@@ -623,7 +617,7 @@ fn draw_tab(
     tab: Rect,
     label: &TabLabel,
     view: Rect,
-    flare_clip: Rect,
+    _flare_clip: Rect,
 ) -> TabHit {
     let p = &app.palette;
     let doc = &app.editor.documents[index];
@@ -635,7 +629,8 @@ fn draw_tab(
     let behind = active && app.panes.drawing_background;
 
     if active {
-        draw_connected_tab_fill(frame, tab, p.editor_bg, p.chrome_border(), view, flare_clip);
+        let pill = Rect::new(tab.x, tab.y + 1.0, tab.w, (tab.h - 5.0).max(0.0));
+        frame.rect_clipped(pill, p.tab_fill, RADIUS_TAB, view);
     } else if marked {
         let pill = Rect::new(tab.x, tab.y + 1.0, tab.w, (tab.h - 5.0).max(0.0));
         frame.rect_clipped(
@@ -717,6 +712,7 @@ fn draw_tab(
 
 /// 绘制与下方编辑区无缝连通的标签底形：顶部两角圆润，底边贴齐编辑区上沿并向左右外翻出反圆角，
 /// 并沿外沿纸面外侧绘制极淡 `1 px` 轮廓线，保持内部底色纯净无侵入。
+#[allow(dead_code)]
 fn draw_connected_tab_fill(
     frame: &mut Frame<'_>,
     tab: Rect,

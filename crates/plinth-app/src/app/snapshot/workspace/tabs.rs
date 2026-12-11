@@ -1103,7 +1103,7 @@ fn web_pages_get_an_open_in_browser_button() {
 }
 
 #[test]
-fn connected_tab_bar_merges_active_tab_into_editor_surface() {
+fn capsule_tab_bar_floats_active_tab_above_editor_surface() {
     use plinth_core::Lines as _;
     let dir = search_folder("tabs-connected");
     for (name, body) in [
@@ -1114,10 +1114,7 @@ fn connected_tab_bar_merges_active_tab_into_editor_surface() {
         std::fs::write(dir.join(name), body).unwrap();
     }
 
-    for (dark, shot_name) in [
-        (false, "connected-tabs-light"),
-        (true, "connected-tabs-dark"),
-    ] {
+    for (dark, shot_name) in [(false, "capsule-tabs-light"), (true, "capsule-tabs-dark")] {
         let mut app = blank_app(dark);
         app.open_path(&dir);
         app.open_path(&dir.join("alpha.md"));
@@ -1148,26 +1145,32 @@ fn connected_tab_bar_merges_active_tab_into_editor_surface() {
 
         let active = tab_rect(&app, 1);
         let editor_bg = pixel(app.layout.editor.x + 40.0, app.layout.editor.y + 4.0);
+        let tab_fill = {
+            let c = app.palette.tab_fill;
+            let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+            0xff00_0000 | (ch(c.r) << 16) | (ch(c.g) << 8) | ch(c.b)
+        };
+        let active = tab_rect(&app, 1);
+        let editor_bg = pixel(app.layout.editor.x + 40.0, app.layout.editor.y + 4.0);
         // 顶栏空白区域应呈现沉下去一层的新标签条底色，区别于编辑区底色。
         let strip_bg = pixel(app.tabs.new_tab.right() + 24.0, app.layout.top_bar.y + 18.0);
         assert_ne!(strip_bg, editor_bg);
+        assert_ne!(tab_fill, strip_bg);
 
-        // 当前标签中部、底部接缝处以及编辑区顶部接缝处均无缝融合为编辑区底色。
+        // 当前标签中部是胶囊实底，底部不触及顶栏下沿、不与编辑区连通；编辑区顶部仍是编辑区底色。
+        assert_eq!(pixel(active.x + 4.0, active.y + active.h * 0.5), tab_fill);
         assert_eq!(
             pixel(active.x + active.w * 0.5, active.bottom() - 2.0),
-            editor_bg
+            strip_bg
         );
         assert_eq!(
             pixel(active.x + active.w * 0.5, app.layout.editor.y + 1.0),
             editor_bg
         );
 
-        // 当前标签左下角与右下角外翻的反圆角贴近底边处呈现编辑区底色，而其上方同一列仍为标签条底色。
-        assert_eq!(pixel(active.x - 1.5, active.bottom() - 1.0), editor_bg);
-        assert_eq!(
-            pixel(active.right() + 1.5, active.bottom() - 1.0),
-            editor_bg
-        );
+        // 胶囊两侧贴近底边处仍是标签条底色（无连通外翻），与上方同一列一致。
+        assert_eq!(pixel(active.x - 1.5, active.bottom() - 1.0), strip_bg);
+        assert_eq!(pixel(active.right() + 1.5, active.bottom() - 1.0), strip_bg);
         assert_eq!(pixel(active.x - 2.0, active.bottom() - 6.0), strip_bg);
         assert_eq!(pixel(active.right() + 2.0, active.bottom() - 6.0), strip_bg);
     }

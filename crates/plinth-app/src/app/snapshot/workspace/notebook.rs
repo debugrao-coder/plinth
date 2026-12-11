@@ -1298,28 +1298,22 @@ fn single_file_open_and_drop_keep_empty_sidebar_closed() {
 }
 
 #[test]
-fn focus_mode_button_hides_sidebar_dims_chrome_and_restores_on_exit() {
+fn focus_mode_hides_sidebar_dims_chrome_and_restores_on_exit() {
     let (mut app, root) = note_app("minc-focus-mode-button");
     app.open_path(&root.join("Recipes/茶.md"));
     paint(&mut app);
     assert!(app.sidebar_open());
-
-    let button = app.hits.focus_mode;
-    assert!(button.w > 0.0);
-    press(&mut app, button);
+    // 与 Winc 顶栏对齐：专注按钮不在顶栏显示，切换走快捷键/命令。
+    assert_eq!(app.hits.focus_mode.w, 0.0);
+    assert!(app.run_action(crate::keymap::Action::MarkdownFocusMode));
     paint(&mut app);
-
     assert!(app.markdown_focus());
     assert!(!app.sidebar_open());
 
     app.on_mouse_move(app.layout.editor.x + 20.0, crate::theme::TOP_BAR_END + 40.0);
     assert!(app.focus_chrome_dimmed());
 
-    let button = app.hits.focus_mode;
-    app.on_mouse_move(button.x + button.w / 2.0, button.y + button.h / 2.0);
-    assert!(!app.focus_chrome_dimmed());
-
-    press(&mut app, button);
+    assert!(app.run_action(crate::keymap::Action::MarkdownFocusMode));
     paint(&mut app);
     assert!(!app.markdown_focus());
     assert!(app.sidebar_open());

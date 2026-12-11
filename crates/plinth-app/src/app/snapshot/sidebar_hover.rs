@@ -192,6 +192,8 @@ fn packed(color: plinth_render::Color) -> u32 {
 fn the_hovered_sidebar_covers_the_body_underneath_it() {
     let dir = sample_folder("sidebar-hover-covers");
     let mut app = autohide_app(&dir.join("short.rs"), false);
+    app.config.light_theme = Some("plinth.day".to_owned());
+    app.select_theme(false);
     app.set_sidebar(false);
     paint(&mut app);
 

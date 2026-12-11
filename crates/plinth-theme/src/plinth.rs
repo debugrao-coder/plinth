@@ -308,3 +308,117 @@ pub static PLINTH_INK: Palette = Palette::build(Tokens {
         hex(0xF0EBE2),
     ],
 });
+
+/// 把 Plinth 推导与 Winc 推导的两处差异对齐到 Winc：侧栏底色取编辑区色、状态栏消息取正文色。
+const fn adjust_winc(palette: Palette) -> Palette {
+    Palette {
+        sidebar_bg: palette.editor_bg,
+        status_message: palette.text,
+        ..palette
+    }
+}
+/// 在「Winc 晴空」推算出的配色上改写当前行和相同词的底色（与 Winc 的 `adjust_light` 一致）。
+const fn adjust_light(palette: Palette) -> Palette {
+    Palette {
+        current_line: hex(0xF5F8FE),
+        occurrence: hex(0xEDEBFC),
+        ..palette
+    }
+}
+
+/// 「Winc 墨蓝」：移植自 Winc 内置深色主题「墨蓝」（`DARK_TOKENS`）。共有字段与 Winc 推导一致；
+/// Winc 独有的 `tab_edge`、`syntax_interpolation` 在 Plinth 的 `Palette` 中没有对应槽位。
+pub static WINC_DARK: Palette = adjust_winc(Palette::build(Tokens {
+    dark: true,
+    frame: hex(0x101114),
+    card: hex(0x181A1E),
+    popup: hex(0x212328),
+    text: hex(0xDFE1E5),
+    text_muted: hex(0x8C9098),
+    text_dim: hex(0x5F636B),
+    accent: hex(0x548AF7),
+    accent_fill: hex(0x326EDD),
+    selection: hex(0x214283),
+    gutter: [hex(0x4B5059), hex(0xA1A3AB)],
+    error: hex(0xF75464),
+    warning: hex(0xF2C55C),
+    git: [hex(0x6C9FE8), hex(0x73BD79), hex(0x868A91), hex(0xE06C75)],
+    tinted_tab: true,
+    syntax: [
+        hex(0xBCBEC4),
+        hex(0xCF8E6D),
+        hex(0xC77DBB),
+        hex(0x6AAB73),
+        hex(0x2AACB8),
+        hex(0x7A7E85),
+        hex(0x56A8F5),
+        hex(0xB3AE60),
+        hex(0xC77DBB),
+    ],
+    ansi: [
+        hex(0x2B2D30),
+        hex(0xF75464),
+        hex(0x5FB865),
+        hex(0xD6AE58),
+        hex(0x548AF7),
+        hex(0xC77DBB),
+        hex(0x2AACB8),
+        hex(0xDFE1E5),
+        hex(0x6F737A),
+        hex(0xFF7A86),
+        hex(0x73BD79),
+        hex(0xF2C55C),
+        hex(0x6BA0FF),
+        hex(0xD896CB),
+        hex(0x4CC3CE),
+        hex(0xFFFFFF),
+    ],
+}));
+
+/// 「Winc 晴空」：移植自 Winc 内置浅色主题「晴空」（`LIGHT_TOKENS`，经 `adjust_light` 修正）。
+pub static WINC_LIGHT: Palette = adjust_winc(adjust_light(Palette::build(Tokens {
+    dark: false,
+    frame: hex(0xEBECF0),
+    card: hex(0xFFFFFF),
+    popup: hex(0xFFFFFF),
+    text: hex(0x1E1F22),
+    text_muted: hex(0x6C707E),
+    text_dim: hex(0xA8ADBD),
+    accent: hex(0x326EDD),
+    accent_fill: hex(0x326EDD),
+    selection: hex(0xA6D2FF),
+    gutter: [hex(0xAEB3C2), hex(0x767A8A)],
+    error: hex(0xE55765),
+    warning: hex(0xC27D04),
+    git: [hex(0x3A6FD8), hex(0x3E8F48), hex(0x8C8F99), hex(0xD5441B)],
+    tinted_tab: true,
+    syntax: [
+        hex(0x080808),
+        hex(0x0033B3),
+        hex(0x871094),
+        hex(0x057414),
+        hex(0x1750EB),
+        hex(0x767676),
+        hex(0x00627A),
+        hex(0x736207),
+        hex(0x871094),
+    ],
+    ansi: [
+        hex(0x000000),
+        hex(0xC7222D),
+        hex(0x067D17),
+        hex(0x9E7B0A),
+        hex(0x1750EB),
+        hex(0x871094),
+        hex(0x00627A),
+        hex(0x6C707E),
+        hex(0x5E6066),
+        hex(0xE55765),
+        hex(0x3E8F48),
+        hex(0xC27D04),
+        hex(0x3574F0),
+        hex(0xA33EB5),
+        hex(0x0E8C9E),
+        hex(0xA8ADBD),
+    ],
+})));

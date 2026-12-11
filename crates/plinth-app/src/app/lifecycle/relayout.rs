@@ -172,7 +172,7 @@ impl App {
 
     /// 写作窗口在顶栏右端留出常驻设置入口按钮，标签栏与其它右端按钮让出这一块。
     fn place_settings_button(&mut self) {
-        let show = self.writing_workspace() && !self.settings.standalone;
+        let show = false; // 与 Winc 顶栏对齐：设置入口走状态栏齿轮，顶栏不常驻。
         let l = &mut self.layout;
         l.settings_button = Rect::default();
         if !show || l.tabs.w < BUTTON * 2.0 {
@@ -209,10 +209,7 @@ impl App {
 
     /// 写作窗口编辑 Markdown 文档时，在顶栏右端（设置与终端按钮左侧）放置专注模式开关按钮。
     fn place_focus_mode_button(&mut self) {
-        let show = self.writing_workspace()
-            && !self.settings.standalone
-            && self.markdown_writing()
-            && !self.library_shown();
+        let show = false; // 与 Winc 顶栏对齐：不显示专注按钮。
         let l = &mut self.layout;
         l.focus_mode_button = Rect::default();
         if !show || l.tabs.w < BUTTON * 2.0 {
