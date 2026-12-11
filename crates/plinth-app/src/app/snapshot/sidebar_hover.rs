@@ -192,6 +192,8 @@ fn packed(color: plinth_render::Color) -> u32 {
 fn the_hovered_sidebar_covers_the_body_underneath_it() {
     let dir = sample_folder("sidebar-hover-covers");
     let mut app = autohide_app(&dir.join("short.rs"), false);
+    app.config.light_theme = Some("plinth.day".to_owned());
+    app.select_theme(false);
     app.set_sidebar(false);
     paint(&mut app);
 
@@ -226,7 +228,7 @@ fn the_hovered_sidebar_covers_the_body_underneath_it() {
     assert_eq!(leaked, 0, "浮层侧栏里漏出了 {leaked} 个编辑区底色像素");
     assert!(covered > 0, "浮层侧栏应当铺上自己的底色");
 
-    // 顶栏那条归标签页：滑出时视图切换图标不出现，命中区域也不会抢走标签页的点击。
+    // 悬停滑出时顶栏仍归标签页，不显示侧栏视图切换图标；固定显示后才出现。
     assert!(app.sidebar_tabs().is_empty());
     app.set_sidebar(true);
     paint(&mut app);

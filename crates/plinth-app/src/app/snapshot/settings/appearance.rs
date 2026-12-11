@@ -375,8 +375,8 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
         Some("只影响编辑窗口，不影响导出的文件。")
     );
 
-    assert_eq!(app.theme_dropdown_label(false), "Plinth Day");
-    assert_eq!(app.theme_dropdown_label(true), "Plinth Night");
+    assert_eq!(app.theme_dropdown_label(false), "Winc Light");
+    assert_eq!(app.theme_dropdown_label(true), "Winc Dark");
 
     // 字体下拉菜单：正文字体列出全部本机字体，代码字体列出本机等宽字体，首项均为「自动（跟随主题）」。
     let installed = plinth_render::installed_fonts();
@@ -671,12 +671,12 @@ fn theme_dropdowns_select_light_and_dark_themes_independently() {
     assert!(!app.palette.dark);
     paint(&mut app);
 
-    // 浅色主题下拉列出 3 套内置浅色主题，选中第 2 套后仅更新浅色槽位。
+    // 浅色主题下拉列出 4 套内置浅色主题，选中第 3 套后仅更新浅色槽位。
     click_part(&mut app, SettingsPart::Action(Setting::LightTheme));
     let light_menu = app.overlays.context_menu.as_ref().unwrap();
     assert_eq!(light_menu.target, MenuTarget::LightTheme);
-    assert_eq!(light_menu.entries.len(), 3);
-    app.run_menu_command(MenuCommand::ThemeBuiltin(1));
+    assert_eq!(light_menu.entries.len(), 4);
+    app.run_menu_command(MenuCommand::ThemeBuiltin(2));
     assert_eq!(app.theme_choice, ThemeChoice::Auto);
     assert_eq!(app.config.light_theme.as_deref(), Some("plinth.paper"));
     assert_eq!(app.active_theme.meta.id, "plinth.paper");
@@ -686,8 +686,8 @@ fn theme_dropdowns_select_light_and_dark_themes_independently() {
     click_part(&mut app, SettingsPart::Action(Setting::DarkTheme));
     let dark_menu = app.overlays.context_menu.as_ref().unwrap();
     assert_eq!(dark_menu.target, MenuTarget::DarkTheme);
-    assert_eq!(dark_menu.entries.len(), 3);
-    app.run_menu_command(MenuCommand::ThemeBuiltin(2));
+    assert_eq!(dark_menu.entries.len(), 4);
+    app.run_menu_command(MenuCommand::ThemeBuiltin(3));
     assert_eq!(app.theme_choice, ThemeChoice::Auto);
     assert_eq!(app.config.dark_theme.as_deref(), Some("plinth.ink"));
     assert_eq!(app.config.light_theme.as_deref(), Some("plinth.paper"));
@@ -728,12 +728,12 @@ fn custom_adaptive_and_light_themes_appear_in_matching_dropdowns() {
     app.settings_show_page(SettingsPage::Appearance);
     paint(&mut app);
 
-    // 浅色主题菜单包含 3 个内置主题 + 分隔线 + Ash、Han。
+    // 浅色主题菜单包含 4 个内置主题 + 分隔线 + Ash、Han。
     click_part(&mut app, SettingsPart::Action(Setting::LightTheme));
     let light_menu = app.overlays.context_menu.as_ref().unwrap().entries.clone();
-    assert_eq!(light_menu.len(), 6);
+    assert_eq!(light_menu.len(), 7);
     assert!(matches!(
-        light_menu[3],
+        light_menu[4],
         crate::app::input::context_menu::MenuEntry::Separator
     ));
     let ash_cmd = light_menu
@@ -753,7 +753,7 @@ fn custom_adaptive_and_light_themes_appear_in_matching_dropdowns() {
     // 深色槽位菜单只包含支持深色的自定义主题（Ash），不包含仅浅色的 Han。
     click_part(&mut app, SettingsPart::Action(Setting::DarkTheme));
     let dark_menu = app.overlays.context_menu.as_ref().unwrap().entries.clone();
-    assert_eq!(dark_menu.len(), 5);
+    assert_eq!(dark_menu.len(), 6);
     let dark_ash = dark_menu
         .iter()
         .find_map(|entry| match entry {

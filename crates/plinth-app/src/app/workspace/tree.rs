@@ -421,10 +421,10 @@ impl App {
         crate::layout::BASE_VIEWS.to_vec()
     }
 
-    /// 顶栏里各视图切换图标的位置。
+    /// 顶栏里各视图切换图标的位置：只在侧栏固定显示时出现。
     ///
-    /// 悬停滑出时这一排不出现：图标按侧栏固定显示的位置算，滑出时标签页从窗口左边开始排，
-    /// 图标会压在标签文字上，命中区域也会抢走标签页的点击。顶栏那条在滑出时归标签页。
+    /// 悬停滑出时这一排不出现：图标按固定显示的位置算，滑出时标签页从窗口左边距开始排，
+    /// 图标会压在标签文字上，命中区域也会抢走标签页的点击。
     pub(crate) fn sidebar_tabs(&self) -> Vec<(Rect, crate::layout::SidebarView)> {
         if !self.panels.sidebar.visible {
             return Vec::new();

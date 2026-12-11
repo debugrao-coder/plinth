@@ -438,7 +438,7 @@ fn writing_workspace_split_panes_render_both_tab_bars_and_navigate_independently
     assert!(left.top_bar.right() <= right.top_bar.x);
     assert_eq!(app.editor.panes.focused, right.id);
 
-    // 验证左右两排都在各自的顶栏画出了当前活页标签的纸面底色（不会互相擦除）。
+    // 验证左右两排都在各自的顶栏画出了当前活页标签的胶囊底色（不会互相擦除）。
     let left_tab = app.with_pane(left.id, |app| {
         let i = app.editor.active.unwrap();
         app.hits.tabs.iter().find(|h| h.index == i).unwrap().tab
@@ -448,7 +448,7 @@ fn writing_workspace_split_panes_render_both_tab_bars_and_navigate_independently
         app.hits.tabs.iter().find(|h| h.index == i).unwrap().tab
     };
     let expected_bg = {
-        let c = app.palette.editor_bg;
+        let c = app.palette.tab_fill;
         let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
         0xff00_0000 | (ch(c.r) << 16) | (ch(c.g) << 8) | ch(c.b)
     };
@@ -460,12 +460,12 @@ fn writing_workspace_split_panes_render_both_tab_bars_and_navigate_independently
         image.pixels[py * image.width as usize + px]
     };
     assert_eq!(
-        pixel(left_tab.x + left_tab.w * 0.5, left_tab.bottom() - 2.0),
+        pixel(left_tab.x + 4.0, left_tab.y + left_tab.h * 0.5),
         expected_bg,
         "left pane tab bar was overwritten or not drawn"
     );
     assert_eq!(
-        pixel(right_tab.x + right_tab.w * 0.5, right_tab.bottom() - 2.0),
+        pixel(right_tab.x + 4.0, right_tab.y + right_tab.h * 0.5),
         expected_bg,
         "right pane tab bar was overwritten or not drawn"
     );

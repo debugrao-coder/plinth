@@ -194,8 +194,7 @@ fn caption_controls_cover_top_bar_targets() {
     md.open_path(&note);
     md.relayout();
     paint(&mut md);
-    assert!(md.hits.focus_mode.w > 0.0);
-    assert!(md.caption_controls().contains(&md.hits.focus_mode));
+    assert_eq!(md.layout.focus_mode_button.w, 0.0);
     verify(&md);
     let _ = std::fs::remove_dir_all(&dir);
 }

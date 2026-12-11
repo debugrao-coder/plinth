@@ -9,7 +9,7 @@ use std::sync::{Arc, LazyLock};
 
 use plinth_theme::Theme;
 
-static BUILTINS: LazyLock<[[Arc<Theme>; 3]; 2]> = LazyLock::new(|| {
+static BUILTINS: LazyLock<[[Arc<Theme>; 4]; 2]> = LazyLock::new(|| {
     [&plinth_theme::LIGHT_THEMES, &plinth_theme::DARK_THEMES]
         .map(|entries| std::array::from_fn(|i| Arc::new(Theme::builtin(&entries[i]))))
 });
@@ -43,7 +43,7 @@ impl ThemeRegistry {
         registry
     }
 
-    pub(crate) fn builtins(dark: bool) -> &'static [Arc<Theme>; 3] {
+    pub(crate) fn builtins(dark: bool) -> &'static [Arc<Theme>; 4] {
         &BUILTINS[usize::from(dark)]
     }
 
@@ -244,6 +244,6 @@ fn broken_update_preserves_existing_theme_and_restored_update_replaces_it() {
     assert!(registry.scan(&root).is_empty());
     assert_eq!(
         registry.select(Some("plinth.ash"), false).meta.id,
-        "plinth.day"
+        "winc.light"
     );
 }

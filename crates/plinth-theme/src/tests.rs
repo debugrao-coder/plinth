@@ -304,11 +304,11 @@ fn builtin_themes_keep_clean_default_typography_and_aliases() {
         let variant = theme.variant(entry.palette.dark).unwrap();
         assert_eq!(variant.style, TypesetStyle::BUILTIN, "{}", entry.id);
     }
-    assert_eq!(theme_index(false, Some("plinth.plinth-paper")), 1);
-    assert_eq!(theme_index(false, Some("paper")), 1);
-    assert_eq!(theme_index(false, Some("vermilion")), 2);
-    assert_eq!(theme_index(true, Some("dusk")), 1);
-    assert_eq!(theme_index(true, Some("ink")), 2);
+    assert_eq!(theme_index(false, Some("plinth.plinth-paper")), 2);
+    assert_eq!(theme_index(false, Some("paper")), 2);
+    assert_eq!(theme_index(false, Some("vermilion")), 3);
+    assert_eq!(theme_index(true, Some("dusk")), 2);
+    assert_eq!(theme_index(true, Some("ink")), 3);
     assert_eq!(theme_index(true, Some("unknown-theme")), 0);
 }
 

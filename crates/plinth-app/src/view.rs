@@ -114,45 +114,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, _front: bool) {
         editor::PaneView::Diff(index) => diff::draw_diff(app, frame, index),
     }
     editor::draw_split(app, frame);
-    if app.panes.card.is_some() {
-        draw_pane_top_border(app, frame);
-    }
     preview::markdown::draw_diagram_view(app, frame);
-}
-
-/// 绘制单个窗格编辑区上沿的极淡 `1 px` 轮廓线，绕开该窗格当前活页标签的底部外翻反圆角接缝。
-fn draw_pane_top_border(app: &App, frame: &mut Frame<'_>) {
-    let l = &app.layout;
-    let border = app.palette.chrome_border();
-    let top_start = l.editor.x;
-    let top_y = (l.editor.y - 1.0).max(0.0);
-    let active_tab = app
-        .editor
-        .active
-        .and_then(|i| app.hits.tabs.iter().find(|h| h.index == i))
-        .map(|h| h.tab);
-    if let Some(tab) = active_tab {
-        let r = 7.0_f32.min(tab.h * 0.5).min(tab.w * 0.5);
-        let gap_left = (tab.x - r).clamp(top_start, l.editor.right());
-        let gap_right = (tab.right() + r).clamp(top_start, l.editor.right());
-        if gap_left > top_start {
-            frame.rect(
-                Rect::new(top_start, top_y, gap_left - top_start, 1.0),
-                border,
-            );
-        }
-        if l.editor.right() > gap_right {
-            frame.rect(
-                Rect::new(gap_right, top_y, l.editor.right() - gap_right, 1.0),
-                border,
-            );
-        }
-    } else if l.editor.right() > top_start {
-        frame.rect(
-            Rect::new(top_start, top_y, l.editor.right() - top_start, 1.0),
-            border,
-        );
-    }
 }
 
 /// 绘制窗格之间的分隔线；悬停或拖动时用强调色突出。
@@ -282,13 +244,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.track_library_motion();
     app.draw_panes(|app, front| draw_pane(app, frame, front));
     draw_pane_dividers(app, frame);
-    if overlay_sidebar {
-        draw_sidebar_overlay_shadow(app, frame);
-        // 浮层自带底色：整块侧栏底色只在 `frame.base()` 里铺过一次，随后被从 x=0 起铺的顶栏和
-        // 编辑区底色盖掉。这里不补，文件树的文字就直接画在正文像素上。
-        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
-        draw_sidebar(app, frame);
-    }
     draw_terminal_button(app, frame);
     draw_settings_button(app, frame);
     draw_tab_drop(app, frame);
@@ -312,6 +267,13 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_window_controls(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame, !covered);
+    // 与 Winc 一致：先修整编辑区圆角，再画浮层侧栏，避免后续描边压到侧栏。
+    if overlay_sidebar {
+        draw_sidebar_overlay_shadow(app, frame);
+        // 顶栏归标签页；浮层只补侧栏正文的底色，否则文件树会直接画在编辑区像素上。
+        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
+        draw_sidebar(app, frame);
+    }
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);
@@ -446,7 +408,7 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool) {
     }
 }
 
-/// 修整贴边编辑区纸面的左上圆角并绘制外沿极淡 `1 px` 轮廓线（绕开当前活页标签接缝）。
+/// 修整贴边编辑区纸面的左上圆角及外沿，不在顶栏与编辑区之间绘制分隔线。
 fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let border = app.palette.chrome_border();
@@ -511,31 +473,6 @@ fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
                 tl + 1.0,
                 tl + 1.0,
             ),
-        );
-    }
-
-    let top_start = sheet.x + tl;
-    let top_y = (sheet.y - 1.0).max(0.0);
-    if let Some(tab) = active_tab {
-        let r = 7.0_f32.min(tab.h * 0.5).min(tab.w * 0.5);
-        let gap_left = (tab.x - r).clamp(top_start, sheet.right());
-        let gap_right = (tab.right() + r).clamp(top_start, sheet.right());
-        if gap_left > top_start {
-            frame.rect(
-                Rect::new(top_start, top_y, gap_left - top_start, 1.0),
-                border,
-            );
-        }
-        if sheet.right() > gap_right {
-            frame.rect(
-                Rect::new(gap_right, top_y, sheet.right() - gap_right, 1.0),
-                border,
-            );
-        }
-    } else if sheet.right() > top_start {
-        frame.rect(
-            Rect::new(top_start, top_y, sheet.right() - top_start, 1.0),
-            border,
         );
     }
 }

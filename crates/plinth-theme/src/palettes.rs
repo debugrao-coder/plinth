@@ -30,8 +30,9 @@ const fn entry(
     }
 }
 
-/// 可选的浅色主题，第一个是默认的：晴昼、宣纸、晨雾。
-pub static LIGHT_THEMES: [ThemeEntry; 3] = [
+/// 可选的浅色主题，第一个是默认的：Winc 晴空、晴昼、宣纸、晨雾。
+pub static LIGHT_THEMES: [ThemeEntry; 4] = [
+    entry("winc-light", "winc.light", "Winc Light", &WINC_LIGHT),
     entry("plinth-day", "plinth.day", "Plinth Day", &PLINTH_DAY),
     entry(
         "plinth-paper",
@@ -42,8 +43,9 @@ pub static LIGHT_THEMES: [ThemeEntry; 3] = [
     entry("plinth-mist", "plinth.mist", "Plinth Mist", &PLINTH_MIST),
 ];
 
-/// 可选的深色主题，第一个是默认的：夜航、远山、墨砚。
-pub static DARK_THEMES: [ThemeEntry; 3] = [
+/// 可选的深色主题，第一个是默认的：Winc 墨蓝、夜航、远山、墨砚。
+pub static DARK_THEMES: [ThemeEntry; 4] = [
+    entry("winc-dark", "winc.dark", "Winc Dark", &WINC_DARK),
     entry(
         "plinth-night",
         "plinth.night",
@@ -76,10 +78,10 @@ pub fn theme_index(dark: bool, id: Option<&str>) -> usize {
         return index;
     }
     match (dark, id) {
-        (false, "plinth.plinth-paper" | "paper") => 1,
-        (false, "mist" | "vermilion" | "plinth.vermilion") => 2,
-        (true, "dusk" | "plinth.dusk") => 1,
-        (true, "ink" | "ember" | "plinth.ember") => 2,
+        (false, "plinth.plinth-paper" | "paper") => 2,
+        (false, "mist" | "vermilion" | "plinth.vermilion") => 3,
+        (true, "dusk" | "plinth.dusk") => 2,
+        (true, "ink" | "ember" | "plinth.ember") => 3,
         _ => 0,
     }
 }
