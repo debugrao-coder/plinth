@@ -423,10 +423,13 @@ impl App {
 
     /// 顶栏里各视图切换图标的位置。
     ///
-    /// 悬停滑出时这一排不出现：图标按侧栏固定显示的位置算，滑出时标签页从窗口左边开始排，
-    /// 图标会压在标签文字上，命中区域也会抢走标签页的点击。顶栏那条在滑出时归标签页。
+    /// 顶栏里各视图切换图标的位置。
+    ///
+    /// 固定显示或悬停滑出时都出现：图标按侧栏固定显示的位置算，滑出时侧栏底色先铺满
+    /// 整块（见 [`crate::view::sidebar_overlay_body`]），盖住其下的标签页，图标画在侧栏
+    /// 底色上，不会压在标签文字上。侧栏完全收起时不出现，免得图标落到标签页上。
     pub(crate) fn sidebar_tabs(&self) -> Vec<(Rect, crate::layout::SidebarView)> {
-        if !self.panels.sidebar.visible {
+        if !self.sidebar_interactive() {
             return Vec::new();
         }
         let views: Vec<_> = self

@@ -1276,15 +1276,11 @@ pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     icons::sidebar(frame, center(button), open, p.text_muted, button);
 }
 
-/// 悬停滑出的侧栏实际盖住的那一块。顶栏那条归标签页，从 `TOP_BAR_END` 往下才是侧栏。
+/// 悬停滑出的侧栏实际盖住的那一块：整块侧栏（含顶栏那一条）。
+/// 滑出时侧栏先铺满这整块底色，其下的标签页被盖住，侧栏头部（视图切换、项目行）
+/// 完整可见，不会被标签页遮挡；顶栏那条的侧栏开关仍由后续绘制压在上面。
 pub(in crate::view) fn sidebar_overlay_body(app: &App) -> Rect {
-    let sidebar = app.layout.sidebar;
-    Rect::new(
-        sidebar.x,
-        crate::theme::TOP_BAR_END,
-        sidebar.w,
-        (sidebar.bottom() - crate::theme::TOP_BAR_END).max(0.0),
-    )
+    app.layout.sidebar
 }
 
 /// 悬停滑出的侧栏压在正文之上：右侧画一道渐隐的暗带，标出它和正文的边界。

@@ -1152,9 +1152,9 @@ fn capsule_tab_bar_floats_active_tab_above_editor_surface() {
         };
         let active = tab_rect(&app, 1);
         let editor_bg = pixel(app.layout.editor.x + 40.0, app.layout.editor.y + 4.0);
-        // 顶栏空白区域应呈现沉下去一层的新标签条底色，区别于编辑区底色。
+        // 顶栏空白区域与编辑区底色一致，融为一体；活动胶囊靠自身底色与空白区域区分。
         let strip_bg = pixel(app.tabs.new_tab.right() + 24.0, app.layout.top_bar.y + 18.0);
-        assert_ne!(strip_bg, editor_bg);
+        assert_eq!(strip_bg, editor_bg);
         assert_ne!(tab_fill, strip_bg);
 
         // 当前标签中部是胶囊实底，底部不触及顶栏下沿、不与编辑区连通；编辑区顶部仍是编辑区底色。

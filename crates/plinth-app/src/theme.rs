@@ -92,17 +92,9 @@ impl Palette {
         }
     }
 
-    /// 返回标签栏轨道的底色：与窗口底色 `frame_bg` 一致，使侧栏、顶栏与未选中标签融为同一底面；
-    /// 若主题本身 `frame_bg` 与 `editor_bg` 几乎同色，则相对 `editor_bg` 略微压暗以区分当前标签。
+    /// 返回标签栏轨道的底色：与编辑区底色一致，使顶栏与正文融为一体。
     pub(crate) fn tab_strip_bg(&self) -> Color {
-        let diff = (self.frame_bg.r - self.editor_bg.r).abs()
-            + (self.frame_bg.g - self.editor_bg.g).abs()
-            + (self.frame_bg.b - self.editor_bg.b).abs();
-        if diff < 0.02 {
-            Color::hex(0x000000).mix(self.editor_bg, if self.dark { 0.16 } else { 0.055 })
-        } else {
-            self.frame_bg
-        }
+        self.editor_bg
     }
 
     /// 返回未选中标签悬停时的胶囊底色，叠在 `tab_strip_bg` 之上。

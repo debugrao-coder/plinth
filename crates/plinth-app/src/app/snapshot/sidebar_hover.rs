@@ -228,8 +228,8 @@ fn the_hovered_sidebar_covers_the_body_underneath_it() {
     assert_eq!(leaked, 0, "浮层侧栏里漏出了 {leaked} 个编辑区底色像素");
     assert!(covered > 0, "浮层侧栏应当铺上自己的底色");
 
-    // 顶栏那条归标签页：滑出时视图切换图标不出现，命中区域也不会抢走标签页的点击。
-    assert!(app.sidebar_tabs().is_empty());
+    // 悬停滑出时侧栏铺满整块（含顶栏那条），视图切换图标出现在侧栏底色上，不被标签页遮挡。
+    assert!(!app.sidebar_tabs().is_empty());
     app.set_sidebar(true);
     paint(&mut app);
     assert!(!app.sidebar_tabs().is_empty());
