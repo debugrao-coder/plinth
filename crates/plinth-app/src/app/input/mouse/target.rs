@@ -108,6 +108,14 @@ impl App {
         if self.sidebar_button_shown() && l.sidebar_button.contains(x, y) {
             return Target::SidebarButton;
         }
+        // 悬停滑出的侧栏盖住顶栏那条：落在侧栏里的点击不再穿透到下面的标签栏和标题。
+        if !self.sidebar_open()
+            && l.sidebar.right() > 0.0
+            && l.sidebar.contains(x, y)
+            && y < TOP_BAR_END
+        {
+            return Target::Blocked;
+        }
         if let Some(index) = self
             .hits
             .workspace_history

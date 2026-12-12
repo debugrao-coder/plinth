@@ -253,7 +253,17 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         round_editor_corners(app, frame);
     }
     terminal::draw_terminal(app, frame);
-    // 主菜单按钮、侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
+    draw_status(app, frame);
+    draw_island_corners(app, frame, !covered);
+    // 与 Winc 一致：先修整编辑区圆角，再画浮层侧栏，避免后续描边压到侧栏。
+    if overlay_sidebar {
+        draw_sidebar_overlay_shadow(app, frame);
+        // 滑出的侧栏盖住整块，含顶栏那条：标签被压在下面，侧栏头部完整可见。
+        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
+        draw_sidebar(app, frame);
+    }
+    // 主菜单按钮、侧栏开关和窗口按钮画在终端与浮层侧栏之上：面板在右边、最大化且侧栏收起时
+    // 伸到它们下面，滑出的侧栏也不能盖住它们。
     let menu_open = app.overlays.menu_button == Some(crate::app::MenuButton::AppMenu);
     if !app.sidebar_open() && app.focus_chrome_dimmed() && !menu_open {
         frame.with_opacity(0.18, |frame| {
@@ -265,15 +275,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         draw_sidebar_button(app, frame);
     }
     draw_window_controls(app, frame);
-    draw_status(app, frame);
-    draw_island_corners(app, frame, !covered);
-    // 与 Winc 一致：先修整编辑区圆角，再画浮层侧栏，避免后续描边压到侧栏。
-    if overlay_sidebar {
-        draw_sidebar_overlay_shadow(app, frame);
-        // 顶栏归标签页；浮层只补侧栏正文的底色，否则文件树会直接画在编辑区像素上。
-        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
-        draw_sidebar(app, frame);
-    }
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);
