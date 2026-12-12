@@ -66,6 +66,20 @@ impl ApplicationHandler<UserEvent> for App {
             .with_min_inner_size(LogicalSize::new(min.0, min.1))
             .with_theme(forced_theme(&self.theme_choice))
             .with_visible(false);
+        let settings_owner = self.opening.settings_owner.take();
+        // 先在来源窗口所在的显示器上创建，原生边框与缩放比例确定后再按实际外框居中。
+        if let Some(owner) = &settings_owner
+            && owner.is_minimized() != Some(true)
+            && let Ok(at) = owner.outer_position()
+        {
+            let (at, scale) = owner
+                .current_monitor()
+                .map_or((at, owner.scale_factor()), |m| {
+                    (m.position(), m.scale_factor())
+                });
+            attributes = attributes
+                .with_position(window_position((f64::from(at.x), f64::from(at.y)), scale));
+        }
         if let (Some(frame), Some(placed)) = (frame, placed) {
             attributes = attributes.with_maximized(frame.maximized);
             if let Some(at) = placed.position {
@@ -121,6 +135,10 @@ impl ApplicationHandler<UserEvent> for App {
                 return;
             }
         };
+
+        if let Some(owner) = settings_owner {
+            super::placement::center_settings(&window, &owner);
+        }
 
         #[cfg(target_os = "macos")]
         {
@@ -544,6 +562,9 @@ impl App {
             UserEvent::QuitRequested => self.ask_quit(),
             UserEvent::SaveChoice(choice) => self.answer_save_prompt(choice),
             UserEvent::Overwrite(id, choice) => self.answer_overwrite(id, choice),
+            UserEvent::RecreateDeleted(id) => {
+                self.save_by_id(id);
+            }
             UserEvent::FolderItem(path) => self.open_path(&path),
             UserEvent::NewWindow => self.new_window(None),
             // 应用层在将事件分发给窗口之前已处理。
@@ -566,7 +587,7 @@ impl App {
                 self.copy_finished(&copying);
                 self.copied_into_tree(copies, failures);
             }
-            UserEvent::Reopen => self.show_window(),
+            UserEvent::Reopen => self.reopen_window(),
             #[cfg(target_os = "macos")]
             UserEvent::OfferMoveToApplications => self.offer_move_to_applications(),
             #[cfg(target_os = "macos")]
@@ -594,8 +615,18 @@ impl App {
                 }
             }
             UserEvent::Delete(paths, permanent) => self.delete_entries(&paths, permanent),
+            UserEvent::DropFileChoice(path, insert_link, remember) => {
+                self.finish_drop_file_choice(&path, insert_link, remember);
+            }
             UserEvent::StdinRead => self.poll_stdin(),
             UserEvent::ReopenEncoding(id, encoding) => self.reopen_with_encoding(id, encoding),
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::SyncDone(outcome) => self.finish_sync_workspace(*outcome),
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::ImportDone(outcome) => self.finish_import_done(*outcome),
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::ExportDone(outcome) => self.finish_export_done(*outcome),
+            UserEvent::TrashDone(outcome) => self.finish_delete_entries(*outcome),
             UserEvent::ImageReady => self.poll_images(),
             UserEvent::Terminal => self.poll_terminal(),
         }
@@ -689,6 +720,7 @@ impl App {
                 earliest(&mut wake, tooltip_at);
             }
         }
+        earliest(&mut wake, self.block_handle_hover_tick(now));
 
         // 后台线程唤醒界面的事件经过节流，被丢弃的最后一批结果要等到下一个有匹配的文件或搜索
         // 结束才会送达。因此搜索进行中按 `GLOBAL_POLL` 的间隔主动收取结果，
@@ -740,6 +772,8 @@ impl App {
         }
 
         earliest(&mut wake, self.tree_drag_tick(now));
+
+        earliest(&mut wake, self.library_drag_tick(now));
 
         earliest(&mut wake, self.file_hover_tick(now));
 

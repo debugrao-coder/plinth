@@ -91,6 +91,11 @@ impl App {
             self.cancel_tree_drag();
             return;
         }
+        if matches!(event.logical_key, Key::Named(NamedKey::Escape)) && self.library.has_card_drag()
+        {
+            self.cancel_library_card_drag();
+            return;
+        }
         if matches!(event.logical_key, Key::Named(NamedKey::Escape)) && self.cancel_block_drag() {
             return;
         }
@@ -106,7 +111,7 @@ impl App {
             let copying = stroke.is_some_and(|stroke| {
                 matches!(
                     self.lookup_shortcut(stroke, self.pending_chord),
-                    Lookup::Run(actions) if matches!(actions.first(), Some(Action::Copy | Action::MarkdownCopy | Action::MarkdownCopyRich))
+                    Lookup::Run(actions) if matches!(actions.first(), Some(Action::Copy | Action::MarkdownCopy | Action::MarkdownCopyPlain | Action::MarkdownCopyHtml | Action::MarkdownCopyRich))
                 )
             });
             if !copying {
@@ -146,6 +151,9 @@ impl App {
             if self.focus != Focus::TerminalRename {
                 self.finish_terminal_rename(true);
             }
+            if self.focus != Focus::BaseCell && self.preview.base.cell_edit.is_some() {
+                let _ = self.commit_base_cell();
+            }
             return;
         }
 
@@ -176,6 +184,9 @@ impl App {
             Focus::TerminalFind | Focus::TerminalRename if cmd && base == "v" => self.paste(),
             Focus::TerminalFind => self.on_key_terminal_find(event, base, cmd),
             Focus::TerminalRename => self.on_key_terminal_rename(event, base, cmd),
+            Focus::BaseSearch | Focus::BaseCell => {
+                self.base_key(event, base, cmd);
+            }
         }
     }
 

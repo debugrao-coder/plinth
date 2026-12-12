@@ -297,7 +297,11 @@ impl Laid {
                 .max_by_key(|(_, r)| r.end)
                 .map_or(blocks.len() - 1, |(i, _)| i);
             let already = blocks[last_block].1.editing_blank_height();
-            let extra = after.len().saturating_sub(2) as f32 * blank_row;
+            let extra = if blank_after {
+                below.unwrap_or(0.0) + after.len().saturating_sub(2) as f32 * blank_row
+            } else {
+                0.0
+            };
             if already == 0.0 && blank_after {
                 blanks.push(after, rope, y, extra, GapOwner::Trailing);
                 y += extra;

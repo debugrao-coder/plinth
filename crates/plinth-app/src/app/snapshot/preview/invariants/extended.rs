@@ -819,7 +819,7 @@ fn run_invariant_16_scenario(
             );
             if parsed != &full {
                 violations.push(format!(
-                    "[{name} step {step}] 已检验解析态与全文 parse 不一致 (act={action}, len={}):\n  blocks_eq={}\n  ranges_eq={}\n  lines_eq={}\n  leaves_eq={}\n  blank_rows_eq={}\n  hashes_eq={}\n  inc_blocks={:?}\n  full_blocks={:?}\n  inc_ranges={:?}\n  full_ranges={:?}\n  inc_blank={:?}\n  full_blank={:?}",
+                    "[{name} step {step}] 已检验解析态与全文 parse 不一致 (act={action}, len={}):\n  blocks_eq={}\n  ranges_eq={}\n  lines_eq={}\n  leaves_eq={}\n  blank_rows_eq={}\n  hashes_eq={}\n  inc_blocks={:?}\n  full_blocks={:?}\n  inc_ranges={:?}\n  full_ranges={:?}\n  inc_leaves={:?}\n  full_leaves={:?}\n  inc_blank={:?}\n  full_blank={:?}\n  text={:?}",
                     text.len(),
                     parsed.blocks == full.blocks,
                     parsed.ranges == full.ranges,
@@ -831,8 +831,11 @@ fn run_invariant_16_scenario(
                     full.blocks.len(),
                     parsed.ranges,
                     full.ranges,
+                    parsed.leaves,
+                    full.leaves,
                     parsed.blank_rows,
                     full.blank_rows,
+                    text,
                 ));
                 break;
             }

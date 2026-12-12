@@ -23,7 +23,6 @@ pub mod install;
 mod mouse;
 mod pasteboard;
 mod recent_documents;
-mod settings_preview;
 mod text_input;
 mod updates;
 mod window;

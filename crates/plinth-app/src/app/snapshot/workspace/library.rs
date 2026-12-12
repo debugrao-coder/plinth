@@ -866,3 +866,104 @@ fn folder_entry_and_exit_transitions_capture_animate_and_settle() {
 
     std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn library_card_drag_drops_into_folder_reorders_grid_and_cancels_on_escape() {
+    let (mut app, root) = note_app("library-card-drag");
+    paint(&mut app);
+
+    let folder = root.join("Recipes");
+    let cfg = root.join("config.txt");
+    let mint = root.join("薄荷.md");
+
+    let card_rect = |app: &App, target_path: &Path| -> Rect {
+        let index = app
+            .library
+            .cards
+            .iter()
+            .position(|c| c.path == target_path)
+            .unwrap();
+        hit(app, LibraryTarget::Card(index))
+    };
+
+    // 1. Short click (< 5px) still opens a note card on mouse_up.
+    let mint_rect = card_rect(&app, &mint);
+    app.on_mouse_move(
+        mint_rect.x + mint_rect.w * 0.5,
+        mint_rect.y + mint_rect.h * 0.5,
+    );
+    app.on_mouse_down(MouseButton::Left);
+    app.on_mouse_move(
+        mint_rect.x + mint_rect.w * 0.5 + 2.0,
+        mint_rect.y + mint_rect.h * 0.5 + 2.0,
+    );
+    app.on_mouse_up(MouseButton::Left);
+    paint(&mut app);
+    assert_eq!(app.editor.active().unwrap().path.as_ref(), Some(&mint));
+
+    // Return to library root.
+    app.browse_library_folder(root.clone(), Focus::Editor);
+    paint(&mut app);
+
+    // 2. Pressing Escape during an active card drag cancels without moving files or changing order.
+    let before_names: Vec<_> = app.library.cards.iter().map(|c| c.name.clone()).collect();
+    let r_cfg = card_rect(&app, &cfg);
+    let r_folder = card_rect(&app, &folder);
+    app.on_mouse_move(r_cfg.x + r_cfg.w * 0.5, r_cfg.y + r_cfg.h * 0.5);
+    app.on_mouse_down(MouseButton::Left);
+    app.on_mouse_move(r_folder.x + r_folder.w * 0.5, r_folder.y + r_folder.h * 0.5);
+    assert!(app.library.has_card_drag());
+    assert_eq!(app.library.drop_over_folder(), Some(folder.as_path()));
+    app.on_key_press(
+        &crate::app::input::keyboard::KeyPress {
+            state: winit::event::ElementState::Pressed,
+            logical_key: winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape),
+            physical_key: winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::Escape),
+            location: winit::keyboard::KeyLocation::Standard,
+            text: None,
+            repeat: false,
+        },
+        "",
+        None,
+    );
+    assert!(!app.library.has_card_drag());
+    assert!(cfg.exists());
+    let after_escape: Vec<_> = app.library.cards.iter().map(|c| c.name.clone()).collect();
+    assert_eq!(after_escape, before_names);
+
+    // 3. Dragging config.txt onto the middle of Recipes moves the file into Recipes.
+    let r_cfg = card_rect(&app, &cfg);
+    let r_folder = card_rect(&app, &folder);
+    app.on_mouse_move(r_cfg.x + r_cfg.w * 0.5, r_cfg.y + r_cfg.h * 0.5);
+    app.on_mouse_down(MouseButton::Left);
+    app.on_mouse_move(r_folder.x + r_folder.w * 0.5, r_folder.y + r_folder.h * 0.5);
+    assert_eq!(app.library.drop_over_folder(), Some(folder.as_path()));
+    app.on_mouse_up(MouseButton::Left);
+    paint(&mut app);
+    assert!(!cfg.exists());
+    assert!(folder.join("config.txt").exists());
+
+    // 4. Dragging 薄荷.md to the left edge of Recipes reorders grid and syncs manual_orders.
+    let r_mint = card_rect(&app, &mint);
+    let r_folder = card_rect(&app, &folder);
+    app.on_mouse_move(r_mint.x + r_mint.w * 0.5, r_mint.y + r_mint.h * 0.5);
+    app.on_mouse_down(MouseButton::Left);
+    app.on_mouse_move(r_folder.x + 6.0, r_folder.y + r_folder.h * 0.5);
+    assert!(
+        app.library.drop_over_folder().is_none(),
+        "outer edge targets reorder slot, not folder drop"
+    );
+    app.on_mouse_up(MouseButton::Left);
+    paint(&mut app);
+
+    assert!(app.panels.sidebar.manual_sort);
+    let saved = app.panels.sidebar.manual_orders.get(&root).unwrap();
+    let pos_mint = saved.iter().position(|n| n == "薄荷.md").unwrap();
+    let pos_folder = saved.iter().position(|n| n == "Recipes").unwrap();
+    assert!(
+        pos_mint < pos_folder,
+        "薄荷.md should reorder before Recipes: {saved:?}"
+    );
+
+    std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}

@@ -9,6 +9,15 @@ impl App {
     /// 层次相反，上层的部件先判断；顺序只在此处定义，新增部件只需在此处放到正确的位置。
     ///
     /// 只依据位置，不区分按键；设置浮层、右键和中键由调用方先行处理。
+    pub(in crate::app) fn library_card_at_pointer(&self) -> Option<usize> {
+        match self.target_at(self.pointer.mouse.0, self.pointer.mouse.1) {
+            Target::Library(crate::app::workspace::library::LibraryTarget::Card(index)) => {
+                Some(index)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn target_at(&self, x: f32, y: f32) -> Target {
         let l = &self.layout;
         // 窗口最外圈的细边用于改变窗口大小，位于所有部件之上；窗口按钮位于顶栏右端。
@@ -48,6 +57,14 @@ impl App {
                 .iter()
                 .find(|(rect, _)| rect.contains(x, y))
                 .map_or(Target::Blocked, |&(_, action)| Target::Conflict(action));
+        }
+        if let Some((card, buttons)) = &self.hits.deleted_card
+            && card.contains(x, y)
+        {
+            return buttons
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y))
+                .map_or(Target::Blocked, |&(_, action)| Target::Deleted(action));
         }
         // 快速打开面板位于编辑区和侧栏之上。
         if self.overlays.picker.open && (l.picker.contains(x, y) || self.property_input_at(x, y)) {
@@ -225,7 +242,7 @@ impl App {
                     entry.depth + self.tree_depth_offset(),
                     self.panels.tree.scroll_x,
                 );
-                if (left - 3.0..left + 14.0).contains(&x) {
+                if (left - 2.0..left + 18.0).contains(&x) {
                     return Target::TreeDisclosure(row);
                 }
             }
@@ -236,6 +253,9 @@ impl App {
         }
         if let Some(target) = self.json_at(x, y) {
             return Target::Json(target);
+        }
+        if let Some(target) = self.base_at(x, y) {
+            return Target::Base(target);
         }
         if let Some(action) = hit(&self.hits.placeholder, x, y) {
             return Target::Placeholder(action);
@@ -435,11 +455,25 @@ impl App {
             (Focus::GlobalExclude, shown && g.details_open, &g.exclude),
         ];
 
+        let base_cell = self
+            .preview
+            .base
+            .cell_edit
+            .as_ref()
+            .map(|e| (Focus::BaseCell, true, &e.field));
+        let base_search = self
+            .preview
+            .base
+            .active_search_field_ref()
+            .map(|f| (Focus::BaseSearch, self.base_visible(), f));
+
         visible
             .into_iter()
             .chain(prompt)
             .chain(rename)
             .chain(terminal_find)
+            .chain(base_cell)
+            .chain(base_search)
             .chain(panel)
             .find(|(_, shown, f)| *shown && f.view.area.contains(x, y))
             .map(|(focus, ..)| focus)
@@ -455,6 +489,7 @@ pub(super) enum Target {
     Blocked,
     NoticeButton,
     Conflict(crate::app::editor::conflict::ConflictAction),
+    Deleted(crate::app::editor::conflict::DeletedAction),
     /// 快速打开面板内。
     Picker,
     TreeMore,
@@ -478,6 +513,7 @@ pub(super) enum Target {
     FocusMode,
     Library(crate::app::workspace::library::LibraryTarget),
     Json(crate::app::preview::json::Target),
+    Base(crate::app::preview::base::Target),
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
     TabList,

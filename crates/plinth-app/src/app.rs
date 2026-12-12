@@ -34,7 +34,7 @@ use animation::{
     SIDEBAR_HOVER_RELEASE, TAB_SLIDE, TREE_ANIMATION,
 };
 pub(crate) use diff::{DIFF_TEXT_PAD, DiffParts, DiffTarget, HunkKind, diff_parts};
-pub use editor::conflict::{ConflictAction, OverwriteChoice};
+pub use editor::conflict::{ConflictAction, DeletedAction, OverwriteChoice};
 pub use editor::editing::BraceKey;
 pub use editor::folding::FoldMotion;
 pub(crate) use editor::folding::fold_column;
@@ -51,7 +51,11 @@ pub(crate) use input::desktop_menu;
 pub use input::palette::palette;
 pub(crate) use lifecycle::alert::{AlertButton, AlertKey, AlertPart, InAppAlert};
 use lifecycle::appearance::{forced_theme, unusable_font};
-pub(crate) use lifecycle::backup::{Restored, restore_at_launch, restore_tabs};
+#[cfg(test)]
+pub(crate) use lifecycle::backup::restore_tabs;
+pub(crate) use lifecycle::backup::{
+    Restored, restore_at_launch, restore_at_launch_with, restore_tabs_with,
+};
 pub use lifecycle::closing::{CloseRequest, SaveChoice};
 pub use lifecycle::notice::{NoticeAction, NoticeGhost, NoticeKind};
 pub use lifecycle::title_bar::WindowControl;
@@ -75,7 +79,7 @@ pub(crate) use workspace::outline::{
 pub use workspace::outline::{OutlineEmpty, OutlineKind, OutlineState, OutlineTarget};
 pub use workspace::picker::{
     PICKER_ICON_X, PICKER_MAX_ROWS, PICKER_PAD, PICKER_ROW, PICKER_TEXT_X, PLACES_FOOTER,
-    PickerPart, PlacesGhost,
+    PickerFilter, PickerPart, PlacesGhost,
 };
 pub(crate) use workspace::recent::{Parent, Recent, parents};
 pub use workspace::session::StartAction;
@@ -127,6 +131,7 @@ pub enum UserEvent {
     ThemeFilesChanged,
     /// 用户扩展目录有变化。
     #[cfg(not(target_arch = "wasm32"))]
+    #[cfg_attr(not(feature = "experimental-modules"), allow(dead_code))]
     ExtensionFilesChanged,
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
     Picked(Pick, Option<PathBuf>),
@@ -184,6 +189,8 @@ pub enum UserEvent {
     Move(Vec<PathBuf>, PathBuf, bool),
     /// 「要在哪里打开」提示框中做了选择：目录、是否在新窗口打开、是否勾选了「不再询问」。
     OpenFolderIn(PathBuf, bool, bool),
+    /// 向正文拖入普通文件询问框中做了选择：文件、`true` 插入相对链接 / `false` 直接打开、是否勾选「不再询问」。
+    DropFileChoice(PathBuf, bool, bool),
     /// 已打开目录中有文件被外部修改。
     FilesChanged,
     /// 后台读到一段标准输入（`plinth -`）。
@@ -203,6 +210,8 @@ pub enum UserEvent {
     NewWindow,
     /// 保存磁盘上已被修改的文档时，提示框上选择了是否覆盖。
     Overwrite(DocumentId, OverwriteChoice),
+    /// 确认重建已从磁盘删除的文件。
+    RecreateDeleted(DocumentId),
     /// 用户确认放弃未保存的修改，按指定编码重新打开文档。
     ReopenEncoding(DocumentId, plinth_editor::Encoding),
     /// 后台完成了一张图片的解码，或一个 SVG 的绘制。
@@ -253,6 +262,17 @@ pub enum UserEvent {
     TreeScanned,
     /// 本地笔记库的卡片读取完成。
     LibraryScanned,
+    /// 后台工作区同步完成。
+    #[cfg(not(target_arch = "wasm32"))]
+    SyncDone(Box<crate::app::sync::SyncOutcome>),
+    /// 后台批量导入完成。
+    #[cfg(not(target_arch = "wasm32"))]
+    ImportDone(Box<crate::app::import::ImportOutcome>),
+    /// 后台文档导出完成。
+    #[cfg(not(target_arch = "wasm32"))]
+    ExportDone(Box<crate::app::export::ExportOutcome>),
+    /// 后台删除或移入废纸篓完成。
+    TrashDone(Box<crate::app::input::context_menu::TrashOutcome>),
     #[cfg(target_os = "macos")]
     CloudRows,
     NotebookSearchScanned,
@@ -329,6 +349,10 @@ pub enum Focus {
     Outline,
     /// 表单对话框里的输入框。
     Dialog,
+    /// `.base` 数据库工具栏上的快速筛选输入框。
+    BaseSearch,
+    /// `.base` 数据库表格或卡片中正在内联编辑的单元格。
+    BaseCell,
 }
 
 impl Focus {
@@ -384,6 +408,8 @@ pub enum Hover {
     Library(workspace::library::LibraryTarget),
     /// JSON 结构图的画布或按钮。
     Json(preview::json::Target),
+    /// Obsidian Bases 数据库预览中的交互部件。
+    Base(preview::base::Target),
     PickerPart(PickerPart),
     NotebookNav(workspace::notebook::SidebarTarget),
     WorkspaceHistory(bool),
@@ -472,6 +498,8 @@ pub enum Hover {
     NoticeButton,
     /// 冲突卡片上的按钮。
     ConflictButton(ConflictAction),
+    /// 磁盘已删除提示卡片上的按钮。
+    DeletedButton(DeletedAction),
     /// 差异标签中的可点击目标。
     Diff(DiffTarget),
 }
@@ -861,6 +889,8 @@ pub struct App {
     pub(crate) link: lifecycle::AppLink,
     /// 创建窗口时使用一次的参数：位置、是否全屏、共用的字形缓存和激活令牌。
     pub(crate) opening: lifecycle::Opening,
+    /// 在途的耗时后台任务状态，防止重复并发触发。
+    pub(crate) tasks: lifecycle::BackgroundTasks,
 }
 
 impl App {
@@ -1000,6 +1030,7 @@ impl App {
     /// 移动鼠标时分隔条、选区、滚动条和标签仍会跟随移动。
     fn drop_drags(&mut self) {
         self.cancel_tree_drag();
+        self.cancel_library_card_drag();
         self.cancel_tab_drag();
         self.pointer.drag = Drag::None;
         self.pointer.close_pressed = None;

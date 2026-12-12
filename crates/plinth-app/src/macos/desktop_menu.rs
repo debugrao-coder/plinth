@@ -34,7 +34,6 @@ enum Entry {
     Command(Action),
     Group(&'static str, &'static [Action]),
     System(&'static str, Sel),
-    Delegate(&'static str, Sel),
     Link(&'static str, &'static str),
     Divider,
 }
@@ -50,44 +49,15 @@ impl From<DesktopEntry> for Entry {
     }
 }
 
-fn native_edit(action: Action) -> Option<Sel> {
-    use Action::*;
-    Some(match action {
-        Copy => sel!(copy:),
-        Cut => sel!(cut:),
-        Paste => sel!(paste:),
-        SelectAll => sel!(selectAll:),
-        Undo => sel!(undo:),
-        Redo => sel!(redo:),
-        _ => return None,
-    })
-}
-
 extern "C-unwind" fn run_action(_this: *mut AnyObject, _cmd: Sel, sender: *mut AnyObject) {
     // SAFETY: 由主线程上的 NSMenuItem 派发，sender 是有效的菜单项。
     let index: isize = unsafe { msg_send![sender, tag] };
     let Some(&action) = usize::try_from(index).ok().and_then(|i| ACTIONS.get(i)) else {
         return;
     };
-    if super::settings_preview::is_key() {
-        if let Some(selector) = native_edit(action) {
-            // SAFETY: 原生预览窗口已被验证是键窗口，由 AppKit 将标准编辑命令发送给当前输入控件。
-            unsafe {
-                let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-                let _: Bool = msg_send![
-                    app, sendAction: selector, to: std::ptr::null::<AnyObject>(), from: sender
-                ];
-            }
-        }
-        return;
-    }
     if let Some(handler) = HANDLER.get() {
         handler(action);
     }
-}
-
-extern "C-unwind" fn preview(_this: *mut AnyObject, _cmd: Sel, _sender: *mut AnyObject) {
-    super::settings_preview::show();
 }
 
 extern "C-unwind" fn open_link(_this: *mut AnyObject, _cmd: Sel, sender: *mut AnyObject) {
@@ -158,17 +128,9 @@ fn show_shortcuts(menu: *mut AnyObject, context: Option<(Context, bool)>) {
 }
 
 fn apply_states() {
-    let preview = super::settings_preview::is_key();
     ITEMS.with_borrow(|items| {
         for entry in items {
-            let state = if preview {
-                MenuState {
-                    enabled: native_edit(entry.action).is_some(),
-                    ..entry.state
-                }
-            } else {
-                entry.state
-            };
+            let state = entry.state;
             // SAFETY: 本函数仅在主线程使用，因 Retained 而有效的菜单项允许更新以下公开属性。
             unsafe {
                 let () = msg_send![&*entry.item, setEnabled: Bool::new(state.enabled)];
@@ -205,13 +167,12 @@ pub(crate) fn install(run: impl Fn(Action) + Send + Sync + 'static) {
         return;
     };
     add_method(delegate_class, c"plinthDesktopAction:", run_action);
-    add_method(delegate_class, c"plinthShowSettingsPreview:", preview);
     add_method(delegate_class, c"plinthOpenHelpLink:", open_link);
     add_method(delegate_class, c"menuWillOpen:", menu_will_open);
     add_method(delegate_class, c"menuDidClose:", menu_did_close);
 
     use Action::*;
-    use Entry::{Delegate, Divider, Group, System};
+    use Entry::{Divider, Group, System};
 
     // SAFETY: 在 winit 启动后从主线程调用。AppKit 持有 app、mainMenu、windowsMenu 和 delegate；
     // 临时创建的菜单项由 Retained 管理，插入后由父菜单继续持有。
@@ -274,14 +235,7 @@ pub(crate) fn install(run: impl Fn(Action) + Send + Sync + 'static) {
             append(window_menu, &tabs, target);
         }
 
-        let mut help: Vec<Entry> = spec::help_entries().into_iter().map(Into::into).collect();
-        help.extend([
-            Divider,
-            Delegate(
-                t!("menu-settings-preview"),
-                sel!(plinthShowSettingsPreview:),
-            ),
-        ]);
+        let help: Vec<Entry> = spec::help_entries().into_iter().map(Into::into).collect();
         if let Some((root, menu)) = submenu(t!("menu-help"), &help, target) {
             let () = msg_send![main, addItem: &*root];
             let () = msg_send![app, setHelpMenu: &*menu];
@@ -338,10 +292,6 @@ unsafe fn append(menu: &AnyObject, entry: &Entry, target: &AnyObject) {
                 })
             }
             Entry::System(title, selector) => native_item(title, Some(*selector)),
-            Entry::Delegate(title, selector) => native_item(title, Some(*selector)).map(|item| {
-                let () = msg_send![&*item, setTarget: target];
-                item
-            }),
             Entry::Link(title, url) => native_item(title, Some(sel!(plinthOpenHelpLink:)))
                 .and_then(|item| {
                     let url = ns_string(url)?;

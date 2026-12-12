@@ -59,6 +59,8 @@ pub struct State {
     pub pinned_folders: Vec<PathBuf>,
     /// 每个目录上次的现场，最近的在前，每个目录一条，最多 [`MAX_SESSIONS`] 条。
     pub sessions: Vec<Session>,
+    /// 没有打开目录时的现场（独立打开的文件标签、选区等）；没有时为 `None`。
+    pub folderless_session: Option<Session>,
     /// 上次退出时开着的目录；退出时没有打开目录则为 `None`，下次启动显示开始页。
     pub last: Option<PathBuf>,
     /// 上次退出时其他窗口开着的目录（`last` 是当前窗口的），下次启动时各开一个窗口；没有
@@ -101,6 +103,8 @@ pub struct State {
     pub markdown_toc_pinned: bool,
     /// 写作工作区侧栏是否默认显示大纲视图；`false`（默认）时显示目录视图。所有窗口共用，下次启动沿用。
     pub sidebar_outline: bool,
+    /// 无文件夹（草稿）模式下侧栏是否展开；`None` 表示尚未手动切换，按默认规则决定。
+    pub draft_sidebar_open: Option<bool>,
     /// 侧栏宽度（逻辑像素）；`None` 表示没有调整过。所有视图、窗口和仓库共用，下次启动沿用。
     pub panel_width: Option<f32>,
     /// 各类能预览的文件打开时的显示方式：键为种类（`markdown`、`svg`、`table`、`json`），值为
@@ -194,6 +198,10 @@ pub struct Session {
     pub text_scrolls: Vec<(PathBuf, (f64, f32))>,
     /// 侧栏是否收起；没有记录过的目录为 `false`，打开时显示文件树。
     pub sidebar_hidden: bool,
+    /// 是否启用文件树与文件夹卡片的手动排序。
+    pub manual_sort: bool,
+    /// 各目录的手动排序条目名列表（仅保存在系统应用数据目录，不污染工作区）。
+    pub manual_orders: Vec<(PathBuf, Vec<String>)>,
     /// 开着这个目录的窗口关闭时的大小和位置；没有记录时用 [`State::window`]。
     pub window: Option<WindowFrame>,
     /// 编辑区拆分成的窗格；没有拆分时为 `None`。
@@ -298,9 +306,17 @@ impl State {
             let name = value.as_object()?.get("untitled")?.as_str()?;
             (!name.is_empty()).then(|| Tab::Untitled(name.to_owned()))
         };
-        let session = |value: &Json| -> Option<Session> {
+        let session = |value: &Json, require_folder: bool| -> Option<Session> {
             let s = value.as_object()?;
-            let folder = PathBuf::from(s.get("folder")?.as_str().filter(|f| !f.is_empty())?);
+            let folder = match s
+                .get("folder")
+                .and_then(Json::as_str)
+                .filter(|f| !f.is_empty())
+            {
+                Some(folder) => PathBuf::from(folder),
+                None if !require_folder => PathBuf::new(),
+                None => return None,
+            };
             let tabs: Vec<Tab> = s
                 .get("files")
                 .and_then(Json::as_array)
@@ -456,6 +472,21 @@ impl State {
                         .then(|| (PathBuf::from(path), (line, x)))
                 })
                 .collect();
+            let manual_orders = s
+                .get("manualOrders")
+                .and_then(Json::as_object)
+                .into_iter()
+                .flatten()
+                .filter_map(|(path, value)| {
+                    let names: Vec<String> = value
+                        .as_array()?
+                        .iter()
+                        .filter_map(Json::as_str)
+                        .map(str::to_owned)
+                        .collect();
+                    (!names.is_empty()).then(|| (PathBuf::from(path), names))
+                })
+                .collect();
             Some(Session {
                 folder,
                 encodings,
@@ -473,6 +504,8 @@ impl State {
                 readonly_all: s.get("readOnlyAll").and_then(Json::as_bool) == Some(true),
                 name: s.get("name").and_then(Json::as_str).map(str::to_owned),
                 sidebar_hidden: (s.get("sidebarHidden").and_then(Json::as_bool)).unwrap_or(false),
+                manual_sort: s.get("manualSort").and_then(Json::as_bool) == Some(true),
+                manual_orders,
                 window: (s.get("window").and_then(Json::as_object)).and_then(window_frame),
                 panes: s.get("panes").and_then(read_panes),
             })
@@ -569,7 +602,7 @@ impl State {
             .and_then(Json::as_array)
             .unwrap_or_default()
             .iter()
-            .filter_map(session)
+            .filter_map(|v| session(v, true))
         {
             if !state.sessions.iter().any(|old| old.folder == s.folder)
                 && state.sessions.len() < MAX_SESSIONS
@@ -577,6 +610,9 @@ impl State {
                 state.sessions.push(s);
             }
         }
+        state.folderless_session = root
+            .get("folderlessSession")
+            .and_then(|v| session(v, false));
         state.last = root
             .get("last")
             .and_then(Json::as_str)
@@ -615,6 +651,7 @@ impl State {
         state.markdown_toc_pinned =
             root.get("markdownTocPinned").and_then(Json::as_bool) == Some(true);
         state.sidebar_outline = root.get("sidebarOutline").and_then(Json::as_bool) == Some(true);
+        state.draft_sidebar_open = root.get("draftSidebarOpen").and_then(Json::as_bool);
         state.stay_outside_applications = root
             .get("stayOutsideApplications")
             .and_then(Json::as_bool)
@@ -646,7 +683,7 @@ impl State {
         }
 
         // 旧格式只记单个 `session`，即上次退出时的目录。
-        if let Some(old) = root.get("session").and_then(session)
+        if let Some(old) = root.get("session").and_then(|v| session(v, true))
             && state.sessions.is_empty()
         {
             state.last = Some(old.folder.clone());
@@ -857,6 +894,9 @@ impl State {
         if self.sidebar_outline {
             fields.push(("sidebarOutline", Json::Bool(true)));
         }
+        if let Some(open) = self.draft_sidebar_open {
+            fields.push(("draftSidebarOpen", Json::Bool(open)));
+        }
         if self.stay_outside_applications {
             fields.push(("stayOutsideApplications", Json::Bool(true)));
         }
@@ -885,11 +925,11 @@ impl State {
             Tab::File(file) => path(file),
             Tab::Untitled(name) => Json::object(vec![("untitled", Json::String(name.clone()))]),
         };
-        let sessions = self.sessions.iter().map(|session| {
-            let mut items = vec![
-                ("folder", path(&session.folder)),
-                ("files", Json::Array(session.tabs.iter().map(tab).collect())),
-            ];
+        let session_json = |session: &Session| -> Json {
+            let mut items = vec![("files", Json::Array(session.tabs.iter().map(tab).collect()))];
+            if !session.folder.as_os_str().is_empty() {
+                items.push(("folder", path(&session.folder)));
+            }
             if let Some(active) = session.active {
                 items.push(("active", Json::Number(active as f64)));
             }
@@ -984,6 +1024,16 @@ impl State {
             if session.sidebar_hidden {
                 items.push(("sidebarHidden", Json::Bool(true)));
             }
+            if session.manual_sort {
+                items.push(("manualSort", Json::Bool(true)));
+            }
+            if !session.manual_orders.is_empty() {
+                let orders = session.manual_orders.iter().map(|(dir, names)| {
+                    let list = names.iter().cloned().map(Json::String).collect();
+                    (dir.to_string_lossy().into_owned(), Json::Array(list))
+                });
+                items.push(("manualOrders", Json::Object(orders.collect())));
+            }
             if let Some(frame) = &session.window {
                 items.push(("window", window_json(frame)));
             }
@@ -991,8 +1041,16 @@ impl State {
                 items.push(("panes", panes_json(panes)));
             }
             Json::object(items)
-        });
+        };
+        let sessions = self.sessions.iter().map(&session_json);
         fields.push(("sessions", Json::Array(sessions.collect())));
+        if let Some(session) = self
+            .folderless_session
+            .as_ref()
+            .filter(|s| !s.tabs.is_empty())
+        {
+            fields.push(("folderlessSession", session_json(session)));
+        }
 
         if !self.tool_choices.is_empty() {
             let choices = self.tool_choices.iter().map(|(folder, run)| {

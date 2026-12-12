@@ -5,12 +5,13 @@ use super::*;
 use crate::app::scroll::set_scroll_line;
 
 impl App {
-    /// 是否有非全屏查看器的拖动正在进行（分隔条、滚动条、文件树、标签或终端标签）。
+    /// 是否有非全屏查看器的拖动正在进行（分隔条、滚动条、文件树、标签、终端标签或笔记库卡片）。
     pub(super) fn has_active_drag(&self) -> bool {
         self.pointer.drag != Drag::None
             || self.panels.tree.drag.is_some()
             || self.tabs.drag.is_some()
             || self.terminal.strip.dragging()
+            || self.library.has_card_drag()
     }
 
     /// 按下滚动条 `bar`，抓住滑块 `grab` 处开始拖；点在轨道上时滑块立即跳到鼠标处，
@@ -171,6 +172,9 @@ impl App {
         self.track_tree_segment();
         if self.panels.tree.drag.is_some() {
             self.drag_tree_item(x, y);
+        }
+        if self.library.has_card_drag() {
+            self.drag_library_card(x, y);
         }
         if self.tabs.drag.is_some() {
             self.drag_tab((x, y));
@@ -408,6 +412,10 @@ impl App {
                 grab,
             } => self.drag_table_scrollbar(bar == Scrollbar::TableHorizontal, (x, y), grab),
             Drag::Scrollbar {
+                bar: bar @ (Scrollbar::Base | Scrollbar::BaseHorizontal),
+                grab,
+            } => self.drag_base_scrollbar(bar == Scrollbar::BaseHorizontal, (x, y), grab),
+            Drag::Scrollbar {
                 bar: Scrollbar::PdfStrip,
                 grab,
             } => {
@@ -614,6 +622,30 @@ impl App {
             };
             return (y < view.y && position < limit) || (y >= view.bottom() && position > 0.0);
         }
+        let md_drag = matches!(self.pointer.drag, Drag::MarkdownText)
+            || (self.pointer.drag == Drag::MarginMarquee
+                && self
+                    .preview
+                    .markdown
+                    .blocks
+                    .marquee
+                    .as_ref()
+                    .is_some_and(|m| m.active))
+            || (self.pointer.drag == Drag::BlockHandle
+                && self
+                    .preview
+                    .markdown
+                    .blocks
+                    .drag
+                    .as_ref()
+                    .is_some_and(|d| d.dragging));
+        if md_drag {
+            let area = self.preview.markdown.area;
+            let y = self.pointer.mouse.1;
+            let scroll = self.preview.markdown.scroll();
+            let max = self.preview.markdown.max_scroll();
+            return (y < area.y && scroll > 0.0) || (y > area.bottom() && scroll < max);
+        }
         let selecting = matches!(
             self.pointer.drag,
             Drag::Select { .. }
@@ -633,6 +665,29 @@ impl App {
                 || (y > t.bottom() && doc.scroll_line < self.max_scroll_line())
                 || (sideways && x < t.x && doc.scroll_x > 0.0)
                 || (sideways && x > track.right() && doc.scroll_x < self.text_content_w - track.w))
+    }
+
+    /// 鼠标在 Markdown 预览拖选或拖块过程中超出视口上下边缘时，按经过时间平滑滚动，
+    /// 返回是否实际推动了滚动位置。
+    pub(in crate::app) fn scroll_markdown_while_dragging(&mut self, y: f32) -> bool {
+        let area = self.preview.markdown.area;
+        let outside = if y < area.y {
+            y - area.y
+        } else if y > area.bottom() {
+            y - area.bottom()
+        } else {
+            0.0
+        };
+        if outside == 0.0 {
+            self.pointer.drag_scrolled_at = None;
+            return false;
+        }
+        let lh = (self.markdown_base_size() * 1.65).max(16.0);
+        let lines = self.drag_scroll_lines(outside.abs() / lh);
+        let delta = (lines * lh).copysign(outside);
+        let before = self.preview.markdown.scroll();
+        self.scroll_markdown(-delta);
+        (self.preview.markdown.scroll() - before).abs() > 0.01
     }
 
     /// 拖选整行：三击或点击行号栏之后，按光标所在行与按下的那一行重选整段行。

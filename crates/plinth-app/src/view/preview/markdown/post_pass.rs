@@ -35,6 +35,7 @@ pub(super) fn draw_post_overlays(
     mouse: (f32, f32),
     bars: &[TableBarEntry],
 ) {
+    let _ = pad;
     let p = &{ app.palette };
     let search = &app.bars.search;
     if live
@@ -146,7 +147,7 @@ pub(super) fn draw_post_overlays(
     }
     draw_source_numbers(app, frame, area);
     draw_heading_badges(app, frame, area, left, origin_y, live_caret, live_selection);
-    block_handles::sync_and_draw(app, frame, area, left, origin_y, live_caret, live_selection);
+    block_handles::draw_overlays(app, frame, area, left, origin_y);
     draw_broken_links(app, frame, area);
     toolbar::draw_selection_toolbar(app, frame, area);
     math_preview::draw_inline_math_preview(app, frame, area, (left, origin_y, key.base));
@@ -214,6 +215,13 @@ fn draw_heading_badges(
             (None, None) => false,
         };
         if !active {
+            continue;
+        }
+        // 当竖向胶囊手柄正在该标题左侧显示或收展动画进行中时隐藏 `h1..h6` 徽章，避免边距重叠。
+        let blocks = &app.preview.markdown.blocks;
+        if blocks.fx.handle_reveal(range) > 0.01
+            || (blocks.handle_hover_ready() && blocks.hover_unit.as_ref() == Some(range))
+        {
             continue;
         }
         let offset = app

@@ -638,6 +638,59 @@ fn ordered_list_marker_live_edit_does_not_duplicate_margin_marker() {
 
 #[test]
 #[inline(never)]
+fn focusing_list_item_starting_with_inline_formatting_keeps_margin_marker() {
+    use plinth_typeset::Item;
+
+    let (mut app, dir) = live_doc(
+        "md-bullet-inline-format",
+        "- **补水：** 第一条\n- **提神：** 第二条\n",
+    );
+    put_caret(&mut app, "提神", true);
+    let bullets = app
+        .preview
+        .markdown
+        .session
+        .layout
+        .as_ref()
+        .unwrap()
+        .block_at(0)
+        .unwrap()
+        .items()
+        .iter()
+        .filter(|item| matches!(item, Item::Fill { rect, .. } if rect.w < 12.0 && rect.h < 12.0))
+        .count();
+    assert_eq!(
+        bullets, 2,
+        "focused bullet item starting with `**` should keep its rendered bullet"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let (mut app2, dir2) = live_doc(
+        "md-ordered-inline-format",
+        "1. **第一项** 内容\n2. **第二项** 内容\n",
+    );
+    put_caret(&mut app2, "第一项", true);
+    let has_marker_1 = app2
+        .preview
+        .markdown
+        .session
+        .layout
+        .as_ref()
+        .unwrap()
+        .block_at(0)
+        .unwrap()
+        .items()
+        .iter()
+        .any(|item| matches!(item, Item::Text { text, .. } if text.as_ref() == "1."));
+    assert!(
+        has_marker_1,
+        "focused ordered item starting with `**` should keep its rendered marker"
+    );
+    let _ = std::fs::remove_dir_all(&dir2);
+}
+
+#[test]
+#[inline(never)]
 fn tab_switch_preserves_live_selection_and_editing_state() {
     let dir = sample_folder("ch03-tab-switch");
     let path_a = dir.join("doc_a.md");
@@ -1066,6 +1119,11 @@ fn cancel_block_drag_dismisses_block_selection_overlay() {
     let sx = hit.handle.x + hit.handle.w * 0.5;
     let sy = hit.handle.y + hit.handle.h * 0.5;
     app.on_mouse_move(sx, sy);
+    if let Some(since) = app.preview.markdown.blocks.hover_since.as_mut() {
+        *since =
+            web_time::Instant::now() - crate::app::preview::markdown::block_ops::HANDLE_HOVER_DELAY;
+    }
+    let _ = app.block_handle_hover_tick(web_time::Instant::now());
     paint(&mut app);
     app.on_mouse_down(MouseButton::Left);
     app.on_mouse_move(sx, hit.rect.y - 8.0);

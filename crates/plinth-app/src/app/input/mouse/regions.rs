@@ -87,7 +87,13 @@ impl App {
                 self.settings.selected = crate::layout::Setting::Theme;
                 self.reset_theme_mix();
             }
-            Some(SettingsPart::SyncFolderOpen(i)) => self.open_sync_folder(i),
+            Some(SettingsPart::SyncFolderOpen(i)) => {
+                if self.pointer.modifiers.alt_key() {
+                    self.open_sync_folder_in_new_window(i);
+                } else {
+                    self.open_sync_folder(i);
+                }
+            }
             Some(SettingsPart::SyncFolderPin(i)) => self.toggle_pin_sync_folder(i),
             Some(SettingsPart::SyncFolderRemove(i)) => self.remove_sync_folder(i),
             Some(SettingsPart::ExtensionToggle(i)) => self.toggle_extension(i),
@@ -338,6 +344,7 @@ impl App {
         let count = self.click_count(x, y);
         let sticky = self.tree_sticky_at(y).map(|s| s.level);
         let segment = self.tree_segment_at(index, x);
+        let row_rect = self.tree_row_geometry(index).0;
         let Some(ws) = &mut self.editor.workspace else {
             return;
         };
@@ -353,6 +360,7 @@ impl App {
             ws.select_segment(index, segment.as_deref());
         }
         let mut drag = TreeDrag::new(ws, index, (x, y));
+        drag.arm_row(row_rect, y);
         drag.sticky = sticky;
         drag.keep = count == 2;
         self.panels.tree.drag = Some(drag);

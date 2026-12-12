@@ -325,6 +325,24 @@ fn plan_local(
         if doc.leaves.get(idx).is_some_and(|l| l.range.start < split) {
             return None;
         }
+        // 前块尾叶（见 `lib.rs` 行尾空白延伸）若跨过 `old_start` 或编辑落在其紧邻的首条空行上，
+        // 局部窗口不会重排前块，需回退全文解析以保持 `leaves` 一致。
+        let first_gap_row_end = doc
+            .blank_rows
+            .offsets()
+            .get(doc.blank_rows.before(b0).start + 1)
+            .copied()
+            .unwrap_or(old_start);
+        if idx
+            .checked_sub(1)
+            .and_then(|i| doc.leaves.get(i))
+            .is_some_and(|l| {
+                l.range.end > old_start
+                    || (l.range.end == old_start && old_edit.start < first_gap_row_end)
+            })
+        {
+            return None;
+        }
         idx
     };
     let suffix_leaves = if b1 == main {
@@ -1143,5 +1161,10 @@ mod tests {
             "ref[^1]\n\nmid paragraph\n\nthird paragraph\n\n[^1]: note\n\nlast paragraph\n\n";
         let at_mid = with_footnote_tail.find("mid").unwrap() + "mid".len();
         apply_and_check(with_footnote_tail, at_mid..at_mid, " updated", true);
+
+        // 前块尾叶向空行延伸的空格上继续插入空格时，安全回退全文解析，leaves 与全文严格一致。
+        let extended_leaf_gap = "第一段\n   \n **粗体** 文本。\n";
+        let at_space = extended_leaf_gap.find("   ").unwrap() + 3;
+        apply_and_check(extended_leaf_gap, at_space..at_space, " ", false);
     }
 }

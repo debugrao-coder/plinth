@@ -1,53 +1,210 @@
-//! 实时 Markdown 左侧块级手柄、临时块选区高亮、拖拽重排落点线及边缘框选绘制。
+//! 实时 Markdown 左侧块级手柄、临时块选区高亮、弹簧让位占位槽、悬浮卡片与边缘框选绘制。
 
-use plinth_preview::markdown::Block;
-use plinth_preview::markdown::blocks::{BlockUnit, BlockUnitKind, scan_block_units};
-use plinth_render::{Color, Frame, Rect, Stroke};
+use std::ops::Range;
+
+use plinth_preview::markdown::blocks::{BlockUnitKind, scan_block_units};
+use plinth_preview::markdown::{Block, Markdown};
+use plinth_render::{Color, FontKind, Frame, Metrics, Rect, Stroke, rounded_outline};
 use plinth_typeset::Item;
 
+use super::decorations::draw_plain;
+use super::items::draw_check;
 use super::line_numbers::number_room;
+use crate::app::App;
+use crate::app::preview::markdown::BlockMotion;
+use crate::app::preview::markdown::block_drag_fx::CARD_MAX_HEIGHT;
 use crate::app::preview::markdown::block_ops::BlockHit;
-use crate::app::{App, Focus};
+use crate::app::preview::markdown::laid::Laid;
+use crate::theme::Palette;
 
-const HANDLE_W: f32 = 14.0;
-const HANDLE_H: f32 = 18.0;
-const HANDLE_GAP: f32 = 6.0;
-const BADGE_W: f32 = 22.0;
-const BADGE_GAP: f32 = 8.0;
+const BAR_W_START: f32 = 2.5;
+const BAR_W_END: f32 = 1.8;
+const HANDLE_GAP: f32 = 10.0;
+const HANDLE_HIT_RIGHT: f32 = 2.0;
+const MARQUEE_EDGE_RESERVE: f32 = 10.0;
+const CARD_PAD_X: f32 = 8.0;
+const CARD_PAD_Y: f32 = 6.0;
+const CARD_RADIUS: f32 = 8.0;
 
+/// 拖拽或归位阶段单个单元在块绘制期间的显隐与位移计划。
+#[derive(Clone, Debug)]
+pub(super) struct DragUnitPaint {
+    pub(super) block_index: usize,
+    pub(super) range: Range<usize>,
+    pub(super) rect: Rect,
+    pub(super) top_block: bool,
+    pub(super) hidden: bool,
+    pub(super) offset: (f32, f32),
+}
+
+/// 传给 [`super::items::draw_blocks`] 的按单元位移与隐藏清单。
+#[derive(Default)]
+pub(super) struct DragPaintPlan {
+    units: Vec<DragUnitPaint>,
+}
+
+impl DragPaintPlan {
+    pub(super) fn units_for_block(
+        &self,
+        block_index: usize,
+    ) -> impl Iterator<Item = &DragUnitPaint> {
+        self.units
+            .iter()
+            .filter(move |u| u.block_index == block_index)
+    }
+
+    pub(super) fn max_abs_dy(&self, block_index: usize) -> f32 {
+        self.units_for_block(block_index)
+            .map(|u| u.offset.1.abs())
+            .fold(0.0_f32, f32::max)
+    }
+}
+
+/// 确定块内单个 `Item` 归属的单元（优先原文偏移，其次未偏移屏幕纵坐标中心；嵌套时取最小范围）。
+pub(super) fn item_unit_index(
+    item: &Item,
+    block_start: usize,
+    block_top: f32,
+    units: &[&DragUnitPaint],
+) -> Option<usize> {
+    if units.is_empty() {
+        return None;
+    }
+    if units.len() == 1 && units[0].top_block {
+        return Some(0);
+    }
+
+    if let Some(rel) = item_source_offset(item) {
+        let abs = block_start.saturating_add(rel);
+        let mut best: Option<(usize, usize)> = None;
+        for (idx, u) in units.iter().enumerate() {
+            if u.range.start <= abs && abs < u.range.end {
+                let len = u.range.len();
+                if best.is_none_or(|(_, best_len)| len < best_len) {
+                    best = Some((idx, len));
+                }
+            }
+        }
+        if let Some((idx, _)) = best {
+            return Some(idx);
+        }
+    }
+
+    let cy = block_top + item_local_center_y(item)?;
+    let mut best_inside: Option<(usize, usize)> = None;
+    for (idx, u) in units.iter().enumerate() {
+        if cy >= u.rect.y - 4.0 && cy <= u.rect.bottom() + 4.0 {
+            let len = u.range.len();
+            if best_inside.is_none_or(|(_, best_len)| len < best_len) {
+                best_inside = Some((idx, len));
+            }
+        }
+    }
+    if let Some((idx, _)) = best_inside {
+        return Some(idx);
+    }
+
+    units
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| {
+            let da = (cy - (a.rect.y + a.rect.h * 0.5)).abs();
+            let db = (cy - (b.rect.y + b.rect.h * 0.5)).abs();
+            da.total_cmp(&db)
+        })
+        .map(|(idx, _)| idx)
+}
+
+fn item_source_offset(item: &Item) -> Option<usize> {
+    match item {
+        Item::Text {
+            span: Some(span), ..
+        } => span.source.map(|s| s as usize),
+        Item::Check { source, .. } => Some(*source as usize),
+        Item::Spot {
+            at: (_, source), ..
+        } => Some(*source as usize),
+        Item::Image {
+            at: Some((_, source)),
+            ..
+        } => Some(*source as usize),
+        _ => None,
+    }
+}
+
+fn item_local_center_y(item: &Item) -> Option<f32> {
+    match item {
+        Item::Text { baseline, size, .. } => Some(baseline - size * 0.36),
+        Item::Fill { rect, .. }
+        | Item::Corners { rect, .. }
+        | Item::Image { rect, .. }
+        | Item::Control { rect, .. }
+        | Item::Link { rect, .. }
+        | Item::Check { rect, .. }
+        | Item::Table { rect, .. }
+        | Item::Spot { rect, .. }
+        | Item::Code { rect, .. } => Some(rect.y + rect.h * 0.5),
+        Item::Path { strokes, .. } => {
+            let mut min_y = f32::INFINITY;
+            let mut max_y = f32::NEG_INFINITY;
+            for s in strokes.iter() {
+                match *s {
+                    Stroke::Line(_, y0, _, y1) => {
+                        min_y = min_y.min(y0.min(y1));
+                        max_y = max_y.max(y0.max(y1));
+                    }
+                    Stroke::Circle(_, y, r) | Stroke::Arc(_, y, r, _, _) => {
+                        min_y = min_y.min(y - r);
+                        max_y = max_y.max(y + r);
+                    }
+                }
+            }
+            min_y.is_finite().then_some((min_y + max_y) * 0.5)
+        }
+        Item::Polygon { points, .. } => {
+            let mut min_y = f32::INFINITY;
+            let mut max_y = f32::NEG_INFINITY;
+            for &(_, y) in points.iter() {
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+            min_y.is_finite().then_some((min_y + max_y) * 0.5)
+        }
+    }
+}
+
+/// 在块绘制之前收集块/列表项命中框、推进拖拽与归位弹簧，并在正文底层绘制等高灰色占位槽。
 #[allow(clippy::too_many_arguments)]
-pub(super) fn sync_and_draw(
+pub(super) fn prepare(
     app: &mut App,
     frame: &mut Frame<'_>,
+    parsed: &Markdown,
+    laid: &Laid,
+    motion: Option<&BlockMotion>,
     area: Rect,
     left: f32,
     origin_y: f32,
     live_caret: Option<usize>,
     live_selection: Option<(usize, usize)>,
-) {
+) -> Option<DragPaintPlan> {
     if !app.markdown_live() {
         app.preview.markdown.blocks.hits.clear();
         app.preview.markdown.blocks.body_x = None;
-        return;
+        return None;
     }
 
-    let (Some(doc), Some(parsed), Some(laid)) = (
-        app.editor.active(),
-        app.preview.markdown.session.parsed.as_ref(),
-        app.preview.markdown.session.layout.as_ref(),
-    ) else {
+    let Some(doc) = app.editor.active() else {
         app.preview.markdown.blocks.hits.clear();
         app.preview.markdown.blocks.body_x = None;
-        return;
+        return None;
     };
-    let Some(rope) = doc.text().rope() else {
-        return;
-    };
+    let rope = doc.text().rope()?;
     if !app.preview.markdown.is_checked(doc.revision) || parsed.len != rope.len_bytes() {
         // 解析与原文版本追平前先保持已有命中框或等待下一帧，防止偏移错乱。
-        return;
+        return None;
     }
 
+    let (doc_id, doc_rev) = (doc.id, doc.revision);
     let body_w = laid.key.width;
     let body_left = left;
     let reserved = if app.markdown_line_numbers_on() {
@@ -55,29 +212,24 @@ pub(super) fn sync_and_draw(
     } else {
         0.0
     };
-    let default_handle_x = (body_left - HANDLE_W - HANDLE_GAP - reserved).round();
-    let badge_x = (body_left - BADGE_W - BADGE_GAP - reserved).round();
-    let heading_active = |b: usize| -> bool {
-        if app.focus != Focus::Editor || !matches!(parsed.blocks.get(b), Some(Block::Heading(..))) {
-            return false;
-        }
-        let Some(range) = parsed.ranges.get(b) else {
-            return false;
-        };
-        match (live_selection, live_caret) {
-            (Some((sel_a, sel_b)), _) => sel_a < range.end && sel_b > range.start,
-            (None, Some(caret)) => {
-                range.start <= caret && caret <= range.end && laid.blank_point(caret).is_none()
-            }
-            (None, None) => false,
-        }
-    };
 
     let mut hits = Vec::new();
     let first_vis = laid.first_visible_block(origin_y, area.y).saturating_sub(2);
     let max_bottom = area.bottom() + 180.0;
     let skip_first = parsed.properties.is_some();
-    let fallback_offset = app.markdown_base_size() * 0.7;
+    let base = app.markdown_base_size();
+    let line_height = app.markdown_line_height();
+    let body_metrics = frame.metrics(FontKind::Body, base);
+    let fallback_offset = base * 0.7;
+    let list_indent = base * app.theme_variant().style.list_indent.unwrap_or(1.5);
+    let eff_gap = base
+        * app
+            .theme_variant()
+            .style
+            .list_gap
+            .unwrap_or(0.5)
+            .min(app.markdown_paragraph_gap());
+    let sel_pad_y = ((eff_gap - 3.0) * 0.5).clamp(1.0, 2.5);
 
     for b in first_vis..laid.block_count().min(parsed.blocks.len()) {
         if skip_first && b == 0 {
@@ -89,12 +241,7 @@ pub(super) fn sync_and_draw(
         if block_range.is_empty() || block_range.end > rope.len_bytes() {
             continue;
         }
-        let motion_offset = app
-            .preview
-            .markdown
-            .motion
-            .as_ref()
-            .map_or(0.0, |m| m.offset(b));
+        let motion_offset = motion.map_or(0.0, |m| m.offset(b));
         let block_top = origin_y + laid.top(b) + motion_offset;
         if block_top > max_bottom {
             break;
@@ -102,7 +249,8 @@ pub(super) fn sync_and_draw(
         let Some(lb) = laid.block_at(b) else {
             continue;
         };
-        let block_h = lb.height.max(app.markdown_base_size() * 1.4);
+        let is_rule = matches!(parsed.blocks[b], Block::Rule(_));
+        let block_h = lb.height.max(base * 1.4);
 
         let line_idx = rope.byte_to_line(block_range.start);
         let slice_base = rope.line_to_byte(line_idx);
@@ -111,45 +259,207 @@ pub(super) fn sync_and_draw(
         let slice = rope.byte_slice(slice_base..slice_end_byte).to_string();
 
         let units = scan_block_units(&slice, slice_base, b, &parsed.blocks[b], block_range);
-        let badge_on = heading_active(b);
-        let hx = if badge_on && badge_x >= area.x + 2.0 {
-            (badge_x - HANDLE_W - 4.0).round()
-        } else {
-            default_handle_x
-        };
+        let has_list_items = units
+            .iter()
+            .any(|u| matches!(u.kind, BlockUnitKind::ListItem { .. }));
+        let item_index =
+            has_list_items.then(|| BlockItemIndex::build(lb.items(), base, list_indent));
 
         for unit in units {
-            let (rect, first_center_y) = compute_unit_box(
+            let (rect, _first_center_y, visual_left) = compute_unit_box(
                 &unit,
                 block_range.start,
                 lb.items(),
-                (body_left, body_w, block_top, block_h, fallback_offset),
+                item_index.as_ref(),
+                frame,
+                UnitBoxLayout {
+                    body_left,
+                    body_w,
+                    block_top,
+                    block_h,
+                    raw_h: lb.height,
+                    fallback_offset,
+                    list_indent,
+                    base,
+                    line_height,
+                    body_metrics,
+                    is_rule,
+                },
             );
             if rect.bottom() < area.y - 60.0 || rect.y > max_bottom {
                 continue;
             }
+            let bar_cx = (visual_left - reserved - HANDLE_GAP - BAR_W_END * 0.5)
+                .max(area.x + 6.0)
+                .round();
+            let safe_right = (visual_left - reserved - 6.0).max(bar_cx + 1.0);
+            let hit_right = (bar_cx + HANDLE_HIT_RIGHT).min(safe_right);
+            let hit_left = if unit.list_depth > 0 {
+                let parent_safe_left = (visual_left - list_indent - 2.0).max(area.x + 1.0);
+                (bar_cx - (list_indent - 8.0).clamp(10.0, 20.0))
+                    .max(parent_safe_left)
+                    .min(bar_cx - 2.0)
+            } else {
+                let min_left = if bar_cx - area.x > MARQUEE_EDGE_RESERVE + 8.0 {
+                    area.x + MARQUEE_EDGE_RESERVE
+                } else {
+                    area.x + 1.0
+                };
+                let left_reach = ((bar_cx - area.x) * 0.72).clamp(20.0, 48.0);
+                (bar_cx - left_reach).max(min_left).min(bar_cx - 2.0)
+            };
             let handle = Rect::new(
-                hx,
-                (first_center_y - HANDLE_H * 0.5).round(),
-                HANDLE_W,
-                HANDLE_H,
+                hit_left,
+                rect.y,
+                (hit_right - hit_left).max(4.0),
+                rect.h.max(20.0),
             );
-            hits.push(BlockHit { unit, rect, handle });
+            hits.push(BlockHit {
+                unit,
+                rect,
+                handle,
+                bar_x: bar_cx,
+            });
         }
     }
 
-    app.preview.markdown.blocks.body_x = Some((body_left, body_left + body_w));
-    app.preview.markdown.blocks.hits = hits;
+    let _ = (live_caret, live_selection);
+    let animate = app.animations_on();
+    let palette = app.palette;
+    let sel = app.active_block_selection();
+    let state = &mut app.preview.markdown.blocks;
+    state.body_x = Some((body_left, body_left + body_w));
+    state.hits = hits;
+    state.fx.step(
+        state.drag.as_ref(),
+        &state.hits,
+        (doc_id, doc_rev, body_left, body_w, animate),
+    );
+    let dragging_now = state.drag.as_ref().is_some_and(|d| d.dragging);
+    if state.handle_hover_ready() {
+        state.hover_shown = true;
+    }
+    let active_handle = state
+        .handle_hover_ready()
+        .then(|| state.hover_unit.clone())
+        .flatten();
+    state
+        .fx
+        .step_handle_reveals(active_handle.as_ref(), dragging_now, animate);
+    // 1. 临时块选区柔和圆角底色（画在正文下方，不画外框和左竖条）。
+    if let Some(sel) = &sel {
+        let tint = palette.accent.alpha(if palette.dark { 0.17 } else { 0.12 });
+        for hit in &state.hits {
+            let hidden_by_drag = dragging_now
+                && state
+                    .drag
+                    .as_ref()
+                    .is_some_and(|d| d.ranges.contains(&hit.unit.range));
+            if sel.contains(&hit.unit.range) && !hidden_by_drag {
+                let r = hit.rect.inset(-6.0, -sel_pad_y);
+                frame.rect_clipped(r, tint, 6.0, area);
+            }
+        }
+    }
 
-    draw_overlays(app, frame, area, body_left, body_w);
+    // 2. 拖拽进行中在正文下方绘制等高灰色占位槽。
+    if dragging_now && let Some(slot_rect) = state.fx.slot_rect() {
+        let slot_fill = palette.text.alpha(if palette.dark { 0.08 } else { 0.055 });
+        let slot_box = slot_rect.inset(-4.0, -2.0);
+        frame.rect_clipped(slot_box, slot_fill, 6.0, area);
+    }
+
+    let mut paint_units = Vec::new();
+    let mut any_effect = false;
+    for hit in &state.hits {
+        let (hidden, offset) = state
+            .fx
+            .unit_paint_state(state.drag.as_ref(), &hit.unit.range);
+        if hidden || offset.0.abs() > 0.05 || offset.1.abs() > 0.05 {
+            any_effect = true;
+        }
+        paint_units.push(DragUnitPaint {
+            block_index: hit.unit.block_index,
+            range: hit.unit.range.clone(),
+            rect: hit.rect,
+            top_block: matches!(hit.unit.kind, BlockUnitKind::TopBlock),
+            hidden,
+            offset,
+        });
+    }
+
+    any_effect.then_some(DragPaintPlan { units: paint_units })
+}
+
+struct BlockItemIndex<'a> {
+    sourced: Vec<(usize, &'a Item)>,
+    containers: Vec<Rect>,
+}
+
+impl<'a> BlockItemIndex<'a> {
+    fn build(items: &'a [Item], base: f32, list_indent: f32) -> Self {
+        let mut sourced = Vec::new();
+        let mut containers = Vec::new();
+        for item in items {
+            if let Some(src) = item_source_offset(item) {
+                sourced.push((src, item));
+            }
+            match item {
+                Item::Fill { rect, .. }
+                | Item::Corners { rect, .. }
+                | Item::Code { rect, .. }
+                | Item::Table { rect, .. }
+                    if rect.h >= base * 0.8 && rect.x >= list_indent * 0.5 =>
+                {
+                    containers.push(*rect);
+                }
+                _ => {}
+            }
+        }
+        sourced.sort_unstable_by_key(|&(src, _)| src);
+        Self {
+            sourced,
+            containers,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct UnitBoxLayout {
+    body_left: f32,
+    body_w: f32,
+    block_top: f32,
+    block_h: f32,
+    raw_h: f32,
+    fallback_offset: f32,
+    list_indent: f32,
+    base: f32,
+    line_height: f32,
+    body_metrics: Metrics,
+    is_rule: bool,
 }
 
 fn compute_unit_box(
-    unit: &BlockUnit,
+    unit: &plinth_preview::markdown::blocks::BlockUnit,
     block_start: usize,
     items: &[Item],
-    (body_left, body_w, block_top, block_h, fallback_offset): (f32, f32, f32, f32, f32),
-) -> (Rect, f32) {
+    item_index: Option<&BlockItemIndex<'_>>,
+    frame: &Frame<'_>,
+    layout: UnitBoxLayout,
+) -> (Rect, f32, f32) {
+    let UnitBoxLayout {
+        body_left,
+        body_w,
+        block_top,
+        block_h,
+        raw_h,
+        fallback_offset,
+        list_indent,
+        base,
+        line_height,
+        body_metrics,
+        is_rule,
+    } = layout;
     let first_top_center = || -> f32 {
         items
             .iter()
@@ -162,62 +472,64 @@ fn compute_unit_box(
     };
 
     if matches!(unit.kind, BlockUnitKind::TopBlock) {
+        if is_rule {
+            let cy = block_top + raw_h * 0.5;
+            return (Rect::new(body_left, cy - 5.0, body_w, 10.0), cy, body_left);
+        }
         return (
             Rect::new(body_left, block_top, body_w, block_h),
             first_top_center(),
+            body_left,
         );
     }
 
     let rel_start = unit.range.start.saturating_sub(block_start);
-    let rel_end = unit.range.end.saturating_sub(block_start);
+    let rel_end = unit
+        .range
+        .end
+        .saturating_sub(block_start)
+        .max(rel_start + 1);
     let mut min_y = f32::INFINITY;
     let mut max_y = f32::NEG_INFINITY;
     let mut first_center = None;
 
-    for item in items {
-        let (src, top, bottom, center) = match item {
-            Item::Text {
-                baseline,
-                size,
-                span: Some(span),
-                ..
-            } => {
-                let Some(s) = span.source else {
-                    continue;
-                };
-                let t = block_top + baseline - size * 0.85;
-                let b = block_top + baseline + size * 0.28;
-                let c = block_top + baseline - size * 0.36;
-                (s as usize, t, b, c)
+    if let Some(index) = item_index {
+        let start_idx = index.sourced.partition_point(|&(src, _)| src < rel_start);
+        for &(src, item) in &index.sourced[start_idx..] {
+            if src >= rel_end {
+                break;
             }
-            Item::Check { rect, source, .. } => (
-                *source as usize,
-                block_top + rect.y - 2.0,
-                block_top + rect.bottom() + 2.0,
-                block_top + rect.y + rect.h * 0.5,
-            ),
-            Item::Spot {
-                rect,
-                at: (_, source),
-            } => (
-                *source as usize,
-                block_top + rect.y,
-                block_top + rect.bottom(),
-                block_top + rect.y + rect.h * 0.5,
-            ),
-            Item::Image {
-                rect,
-                at: Some((_, source)),
-                ..
-            } => (
-                *source as usize,
-                block_top + rect.y,
-                block_top + rect.bottom(),
-                block_top + rect.y + rect.h * 0.5,
-            ),
-            _ => continue,
-        };
-        if src >= rel_start && src < rel_end.max(rel_start + 1) {
+            let (top, bottom, center) = match item {
+                Item::Text {
+                    baseline,
+                    font,
+                    size,
+                    ..
+                } => {
+                    let m = if *font == FontKind::Body && (*size - base).abs() <= 0.01 {
+                        body_metrics
+                    } else {
+                        frame.metrics(*font, *size)
+                    };
+                    let line_h = (*size * line_height).max(m.ascent + m.descent);
+                    let half = ((line_h - m.ascent - m.descent) / 2.0).max(0.0);
+                    let t = block_top + baseline - (m.ascent + half);
+                    let b = block_top + baseline + (m.descent + half);
+                    let c = block_top + baseline - size * 0.36;
+                    (t, b, c)
+                }
+                Item::Check { rect, .. } => (
+                    block_top + rect.y - 2.0,
+                    block_top + rect.bottom() + 2.0,
+                    block_top + rect.y + rect.h * 0.5,
+                ),
+                Item::Spot { rect, .. } | Item::Image { rect, .. } => (
+                    block_top + rect.y,
+                    block_top + rect.bottom(),
+                    block_top + rect.y + rect.h * 0.5,
+                ),
+                _ => continue,
+            };
             min_y = min_y.min(top);
             max_y = max_y.max(bottom);
             if first_center.is_none() {
@@ -227,124 +539,108 @@ fn compute_unit_box(
     }
 
     if min_y.is_finite() && max_y > min_y {
-        let indent_x = (unit.list_depth as f32 * 16.0).min(body_w * 0.35);
+        let indent_x = (unit.list_depth as f32 * list_indent).min(body_w * 0.35);
+        let visual_left = body_left + indent_x;
+        let container_min_x = indent_x + list_indent * 0.5;
+        if let Some(index) = item_index {
+            for rect in &index.containers {
+                if rect.x < container_min_x {
+                    continue;
+                }
+                let item_top = block_top + rect.y;
+                let item_bottom = block_top + rect.bottom();
+                if item_bottom >= min_y - 2.0 && item_top <= max_y + 2.0 {
+                    min_y = min_y.min(item_top);
+                    max_y = max_y.max(item_bottom);
+                }
+            }
+        }
+        min_y = min_y.max(block_top);
+        max_y = max_y.min(block_top + block_h);
         (
             Rect::new(
-                body_left + indent_x,
+                visual_left,
                 min_y,
                 (body_w - indent_x).max(20.0),
-                max_y - min_y,
+                (max_y - min_y).max(1.0),
             ),
             first_center.unwrap_or(min_y + fallback_offset * 0.6),
+            visual_left,
         )
     } else {
         (
             Rect::new(body_left, block_top, body_w, block_h),
             first_top_center(),
+            body_left,
         )
     }
 }
 
-fn draw_overlays(app: &App, frame: &mut Frame<'_>, area: Rect, body_left: f32, body_w: f32) {
-    let p = &app.palette;
-    let state = &app.preview.markdown.blocks;
+/// 在块绘制之后叠加悬浮卡片、响应式胶囊手柄与边距框选。
+pub(super) fn draw_overlays(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    left: f32,
+    origin_y: f32,
+) {
+    if !app.markdown_live() {
+        return;
+    }
+
+    let p = app.palette;
     let sel = app.active_block_selection();
+    let dragging_now = app
+        .preview
+        .markdown
+        .blocks
+        .drag
+        .as_ref()
+        .is_some_and(|d| d.dragging);
 
-    let dragging_now = state.drag.as_ref().is_some_and(|d| d.dragging);
+    // 1. 拖动时绘出跟手悬浮卡片（使用原排好版的 Item，带阴影与圆角边框）。
+    if dragging_now {
+        draw_floating_drag_card(app, frame, &p, area, left, origin_y);
+    } else {
+        app.preview.markdown.blocks.fx.card_rect = None;
+    }
 
-    // 1. 临时块选区底色与左侧强调竖线（拖拽进行中时隐藏静态蓝条以免与幽灵占位重叠）。
-    if let Some(sel) = &sel {
-        let tint = p.accent.alpha(if p.dark { 0.14 } else { 0.08 });
-        let bar_color = p.accent.alpha(0.75);
+    // 2. 仅在鼠标悬停到左侧拖拽区域时，从顶部零高度平滑向下伸展并略微收细，离开则平滑收回。
+    let state = &app.preview.markdown.blocks;
+    if !dragging_now {
         for hit in &state.hits {
-            if sel.contains(&hit.unit.range)
-                && !(dragging_now
-                    && state
-                        .drag
-                        .as_ref()
-                        .is_some_and(|d| d.ranges.contains(&hit.unit.range)))
-            {
-                let r = hit.rect.inset(-4.0, -2.0);
-                frame.rect_clipped(r, tint, 5.0, area);
-                frame.rect_clipped(
-                    Rect::new(r.x, r.y + 2.0, 2.5, (r.h - 4.0).max(4.0)),
-                    bar_color,
-                    1.25,
-                    area,
-                );
+            let t = state.fx.handle_reveal(&hit.unit.range);
+            if t <= 0.002 {
+                continue;
             }
-        }
-    }
-
-    // 2. 正在拖拽块时的柔和源位占位框与目标落点线（放回原位时仅显示源位占位，不显示落点线）。
-    if let Some(drag) = &state.drag
-        && drag.dragging
-    {
-        let drag_tint = p.text.alpha(if p.dark { 0.055 } else { 0.04 });
-        let ghost_border = p.text_muted.alpha(0.28);
-        for hit in &state.hits {
-            if drag.ranges.contains(&hit.unit.range) {
-                let r = hit.rect.inset(-4.0, -1.0);
-                frame.rect_clipped(r, drag_tint, 6.0, area);
-                frame.stroke(
-                    &plinth_render::rounded_outline(r.x, r.y, r.w, r.h, 6.0),
-                    1.0,
-                    ghost_border,
-                    area,
-                );
+            let t = t.clamp(0.0, 1.0);
+            let top = (hit.rect.y + 2.0).round();
+            let bottom = (hit.rect.bottom() - 2.0).round();
+            let full_h = (bottom - top).max(16.0);
+            let w = BAR_W_START + (BAR_W_END - BAR_W_START) * t;
+            let h = (full_h * t).max(w);
+            let bar_cx = hit.bar_x;
+            let bar = Rect::new(bar_cx - w * 0.5, top, w, h);
+            if bar.bottom() < area.y || bar.y > area.bottom() {
+                continue;
             }
-        }
-        if let Some(slot) = &drag.drop {
-            let x0 = (body_left + slot.indent_depth as f32 * 18.0).min(body_left + body_w * 0.45);
-            let w = (body_left + body_w - x0).max(20.0);
-            let bar = Rect::new(x0, slot.line_y - 1.0, w, 2.0);
-            frame.rect_clipped(bar, p.accent, 1.0, area);
-            frame.rect_clipped(
-                Rect::new(x0 - 3.0, slot.line_y - 3.0, 6.0, 6.0),
-                p.accent,
-                3.0,
-                area,
-            );
+            let alpha_scale = (t / 0.30).clamp(0.0, 1.0);
+            let is_selected = sel.as_ref().is_some_and(|s| s.contains(&hit.unit.range));
+            let base_color = if is_selected {
+                p.accent.alpha(if p.dark { 0.85 } else { 0.78 })
+            } else {
+                p.text_muted.alpha(if p.dark { 0.76 } else { 0.66 })
+            };
+            let color = base_color.alpha(base_color.a * alpha_scale);
+            frame.rect_clipped(bar, color, w * 0.5, area);
         }
     }
 
-    // 3. 悬停或正在拖动的左侧极简双列六点手柄。
-    let hovered_range = state.hover_unit.as_ref();
-    for hit in &state.hits {
-        let is_dragged = state
-            .drag
-            .as_ref()
-            .is_some_and(|d| d.dragging && d.ranges.contains(&hit.unit.range));
-        let is_hovered = hovered_range == Some(&hit.unit.range);
-        let is_selected = sel.as_ref().is_some_and(|s| s.contains(&hit.unit.range));
-        if !(is_hovered || is_dragged || is_selected) {
-            continue;
-        }
-        if hit.handle.x < area.x + 2.0
-            || hit.handle.bottom() < area.y
-            || hit.handle.y > area.bottom()
-        {
-            continue;
-        }
-        let active = is_dragged || (is_hovered && state.hover_on_handle);
-        if active {
-            frame.rect_clipped(hit.handle, p.hover, 4.0, area);
-        }
-        let dot_color = if is_dragged {
-            p.accent
-        } else if active || is_selected {
-            p.text_muted
-        } else {
-            p.text_muted.alpha(0.58)
-        };
-        draw_grip_dots(frame, hit.handle, dot_color, area);
-    }
-
-    // 4. 空白边距拖选矩形框。
+    // 3. 空白边距拖选矩形框。
     if let Some(marquee) = &state.marquee
         && marquee.active
     {
-        let rect = marquee.rect();
+        let rect = marquee.rect(origin_y);
         let fill = p.accent.alpha(if p.dark { 0.14 } else { 0.08 });
         let border = p.accent.alpha(0.45);
         frame.rect_clipped(rect, fill, 3.0, area);
@@ -362,13 +658,168 @@ fn draw_overlays(app: &App, frame: &mut Frame<'_>, area: Rect, body_left: f32, b
     }
 }
 
-fn draw_grip_dots(frame: &mut Frame<'_>, rect: Rect, color: Color, clip: Rect) {
-    let cx = rect.x + rect.w * 0.5;
-    let cy = rect.y + rect.h * 0.5;
-    for dx in [-2.2_f32, 2.2] {
-        for dy in [-4.0_f32, 0.0, 4.0] {
-            let r = Rect::new(cx + dx - 1.0, cy + dy - 1.0, 2.0, 2.0);
-            frame.rect_clipped(r, color, 1.0, clip);
+fn draw_floating_drag_card(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    area: Rect,
+    left: f32,
+    origin_y: f32,
+) {
+    let md = &app.preview.markdown;
+    let Some(drag) = md.blocks.drag.as_ref().filter(|d| d.dragging) else {
+        return;
+    };
+    let Some(src_rect) = md.blocks.fx.src_rect else {
+        return;
+    };
+    let (grab_dx, grab_dy) = md.blocks.fx.grab_offset.unwrap_or((16.0, 14.0));
+    let content_x = drag.current.0 - grab_dx;
+    let content_y = drag.current.1 - grab_dy;
+    let card_h = (src_rect.h + CARD_PAD_Y * 2.0).min(CARD_MAX_HEIGHT);
+    let card_rect = Rect::new(
+        content_x - CARD_PAD_X,
+        content_y - CARD_PAD_Y,
+        src_rect.w + CARD_PAD_X * 2.0,
+        card_h,
+    );
+
+    let covered = frame.covered(card_rect, CARD_RADIUS);
+    let shadow_color = Color::hex(0x000000).alpha(if p.dark { 0.41 } else { 0.14 });
+    frame.shadow(
+        card_rect,
+        CARD_RADIUS,
+        16.0,
+        4.0,
+        shadow_color,
+        Some(covered),
+    );
+
+    let card_bg = if p.dark { p.popup_bg } else { p.editor_bg };
+    frame.rect_clipped(card_rect, card_bg, CARD_RADIUS, area);
+    frame.stroke(
+        &rounded_outline(
+            card_rect.x,
+            card_rect.y,
+            card_rect.w,
+            card_rect.h,
+            CARD_RADIUS,
+        ),
+        1.0,
+        p.text_muted.alpha(if p.dark { 0.30 } else { 0.18 }),
+        area,
+    );
+
+    let shift_x = content_x - src_rect.x;
+    let shift_y = content_y - src_rect.y;
+    let content_clip = card_rect.inset(2.0, 2.0).intersect(area);
+
+    if let Some(laid) = md.session.layout.as_ref() {
+        let mut block_units: Vec<DragUnitPaint> = Vec::new();
+        for hit in &md.blocks.hits {
+            let is_dragged = drag
+                .ranges
+                .iter()
+                .any(|dr| dr.start <= hit.unit.range.start && hit.unit.range.end <= dr.end);
+            block_units.push(DragUnitPaint {
+                block_index: hit.unit.block_index,
+                range: hit.unit.range.clone(),
+                rect: hit.rect,
+                top_block: matches!(hit.unit.kind, BlockUnitKind::TopBlock),
+                hidden: is_dragged,
+                offset: (0.0, 0.0),
+            });
+        }
+
+        let motion = md.motion.as_ref();
+        for (i, laid_top, block) in laid.iter_blocks() {
+            let units_for_b: Vec<&DragUnitPaint> =
+                block_units.iter().filter(|u| u.block_index == i).collect();
+            if units_for_b.is_empty() || !units_for_b.iter().any(|u| u.hidden) {
+                continue;
+            }
+            let motion_offset = motion.map_or(0.0, |m| m.offset(i));
+            let block_top = origin_y + laid_top + motion_offset;
+            let block_start = laid.block_range(i).map_or(0, |r| r.start);
+            let draw_left = left + shift_x;
+            let draw_top = block_top + shift_y;
+
+            let mut owned_items = Vec::new();
+            for item in block.items() {
+                let belongs = item_unit_index(item, block_start, block_top, &units_for_b)
+                    .is_some_and(|idx| units_for_b[idx].hidden);
+                if !belongs {
+                    continue;
+                }
+                match item {
+                    Item::Check { rect, checked, .. } => {
+                        let r = Rect::new(draw_left + rect.x, draw_top + rect.y, rect.w, rect.h);
+                        draw_check(frame, p, r, *checked, content_clip);
+                    }
+                    Item::Path {
+                        strokes,
+                        width,
+                        color,
+                        ..
+                    } => {
+                        let moved: Vec<Stroke> = strokes
+                            .iter()
+                            .map(|&s| plinth_typeset::shift(s, draw_left, draw_top))
+                            .collect();
+                        frame.stroke(&moved, *width, *color, content_clip);
+                    }
+                    Item::Polygon { points, color, .. } => {
+                        let moved: Vec<(f32, f32)> = points
+                            .iter()
+                            .map(|&(x, y)| (x + draw_left, y + draw_top))
+                            .collect();
+                        frame.polygon(&moved, *color, content_clip);
+                    }
+                    Item::Image { rect, path, .. } => {
+                        let r = Rect::new(draw_left + rect.x, draw_top + rect.y, rect.w, rect.h);
+                        let scale = frame.scale();
+                        let size = ((r.w * scale).round() as u32, (r.h * scale).round() as u32);
+                        if let Some(px) = md.images.pixels_for(path, size) {
+                            frame.pixels((r.x, r.y), px.width, px.height, &px.rgba, content_clip);
+                        }
+                    }
+                    Item::Text { .. } | Item::Fill { .. } | Item::Corners { .. } => {
+                        owned_items.push(item.clone());
+                    }
+                    _ => {}
+                }
+            }
+            if !owned_items.is_empty() {
+                draw_plain(frame, &owned_items, (draw_left, draw_top), content_clip);
+            }
         }
     }
+
+    if drag.ranges.len() > 1 {
+        let badge = format!("{}", drag.ranges.len());
+        let label_size = (app.fonts.ui_small - 0.5).max(10.0);
+        let tw = frame.measure(FontKind::Ui, label_size, &badge);
+        let pill_w = (tw + 12.0).max(20.0);
+        let pill_h = 18.0;
+        let pill = Rect::new(
+            card_rect.right() - pill_w - 6.0,
+            card_rect.y + 6.0,
+            pill_w,
+            pill_h,
+        );
+        frame.rect_clipped(pill, p.accent, pill_h * 0.5, area);
+        let tx = pill.x + (pill.w - tw) * 0.5;
+        let ty = crate::view::ui_baseline(app, pill, label_size);
+        frame.text(
+            FontKind::Ui,
+            label_size,
+            tx,
+            ty,
+            &badge,
+            p.text_on_accent,
+            area,
+        );
+    }
+
+    app.preview.markdown.blocks.fx.card_rect = Some(card_rect);
 }

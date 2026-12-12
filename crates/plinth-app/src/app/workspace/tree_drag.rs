@@ -3,6 +3,7 @@
 //!
 //! 从系统文件管理器等来源拖入窗口的文件和目录见 `file_drop.rs`。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use web_time::{Duration, Instant};
 
@@ -10,15 +11,13 @@ use plinth_editor::{EntryKind, Workspace};
 use plinth_i18n::t;
 
 use super::*;
+use crate::app::animation::spring::{Fade, HOVER_IN, HOVER_OUT, HOVER_SWITCH, Spring};
 
 /// 判定为拖动的鼠标移动距离（逻辑像素，经验值）：按下后移动不足此距离时，松开按单击处理。
 const DRAG_THRESHOLD: f32 = 4.0;
 
-/// 拖动时停在收起的目录上多久之后自动展开该目录。
-///
-/// 取 600 ms（经验值）：足以与路过区分，又不会让用户等待；展开后可以继续把项目放入其中的
-/// 子目录。
-const EXPAND_DELAY: Duration = Duration::from_millis(600);
+/// 拖动时停在收起的目录上多久之后自动展开该目录（对齐 Quiet MD `DWELL = 0.45s`）。
+const EXPAND_DELAY: Duration = Duration::from_millis(450);
 
 /// 触发自动滚动的区域高度（逻辑像素）：鼠标距文件树上下边缘不足此距离时开始滚动。
 ///
@@ -26,6 +25,56 @@ const EXPAND_DELAY: Duration = Duration::from_millis(600);
 ///
 /// 滚动量随鼠标向 边缘区域内侧移动而线性减小，到区域内侧边界时为 0。
 const EDGE_SPEED: f32 = 12.0;
+
+/// 文件树同目录排序或跨目录插缝的目标描述。
+#[derive(Debug, Clone, PartialEq)]
+pub struct TreeReorder {
+    /// 目标同级所在的父目录。
+    pub parent_dir: PathBuf,
+    /// 插入到该同级路径之前；为 `None` 时放在该目录末尾。
+    pub before: Option<PathBuf>,
+    /// 当前指针命中的树行索引。
+    pub row_index: usize,
+}
+
+/// 取消或放回原处时浮卡平滑飞回原槽位的状态。
+pub(crate) struct TreeDragReturn {
+    pub(crate) name: String,
+    pub(crate) kind: EntryKind,
+    pub(crate) rect: Spring<4>,
+    pub(crate) last: Instant,
+}
+
+/// 侧栏文件树的物理动效状态：悬停图标切换淡入淡出、兄弟行拖拽让位弹簧、取消飞回。
+#[derive(Default)]
+pub(crate) struct TreeFx {
+    hot: Option<PathBuf>,
+    row_hovers: HashMap<PathBuf, (Fade, Instant)>,
+    pub(crate) row_springs: HashMap<PathBuf, (Spring<1>, Instant)>,
+    pub(crate) returning: Option<TreeDragReturn>,
+    moving: bool,
+}
+
+impl TreeFx {
+    pub(crate) fn row_hover(&self, path: &Path) -> f32 {
+        if let Some((fade, _)) = self.row_hovers.get(path) {
+            return fade.unit();
+        }
+        if self.hot.as_deref() == Some(path) {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    pub(crate) fn row_offset(&self, path: &Path) -> f32 {
+        self.row_springs.get(path).map_or(0.0, |(s, _)| s.p[0])
+    }
+
+    pub(crate) fn moving(&self) -> bool {
+        self.moving || self.returning.is_some()
+    }
+}
 
 /// 文件树中被按住的项。
 pub struct TreeDrag {
@@ -40,6 +89,10 @@ pub struct TreeDrag {
     pub paths: Vec<PathBuf>,
     /// 按下点的窗口坐标（逻辑像素）。
     origin: (f32, f32),
+    /// 按下时所在树行初始矩形。
+    pub start_row: Option<Rect>,
+    pub grab_y: f32,
+    pub(crate) card_pos: Spring<2>,
     /// 是否已形成拖动：鼠标移动超过 `DRAG_THRESHOLD` 之后才是拖动，之前松开按单击处理。
     pub active: bool,
     /// 按在固定于顶部的目录上时，该目录的层级（从 0 起）。
@@ -51,8 +104,11 @@ pub struct TreeDrag {
     /// 放置没有效果时为 `None`：目标在某个被拖项自身或其子目录内、被拖项都已在目标目录中，
     /// 或鼠标在文件树之外。
     pub target: Option<PathBuf>,
+    /// 同目录排序或跨目录插缝目标。
+    pub reorder: Option<TreeReorder>,
     /// 鼠标停留的收起目录，以及开始停留的时刻。
     resting: Option<(PathBuf, Instant)>,
+    last: Option<Instant>,
 }
 
 impl TreeDrag {
@@ -75,12 +131,23 @@ impl TreeDrag {
             name,
             paths,
             origin,
+            start_row: None,
+            grab_y: 16.0,
+            card_pos: Spring::new([origin.0, origin.1 - 16.0]),
             active: false,
             sticky: None,
             keep: false,
             target: None,
+            reorder: None,
             resting: None,
+            last: None,
         }
+    }
+
+    pub(in crate::app) fn arm_row(&mut self, row: Rect, y: f32) {
+        self.start_row = Some(row);
+        self.grab_y = (y - row.y).clamp(0.0, row.h.max(1.0));
+        self.card_pos = Spring::new([row.x + 8.0, row.y + 1.0]);
     }
 }
 
@@ -99,10 +166,193 @@ impl App {
             .is_some_and(|d| !d.active && d.kind == EntryKind::File)
     }
 
+    /// 每帧推进侧栏行悬停渐变、拖拽排序让位弹簧及浮卡回归动画。
+    pub(crate) fn track_tree_motion(&mut self) {
+        let hot = if self.tree_dragging().is_some() || self.file_hover().is_some() {
+            None
+        } else {
+            let row = match self.pointer.hover {
+                Hover::TreeRow(i) | Hover::CloudBadge(i) => Some(i),
+                Hover::NotebookNav(
+                    crate::app::workspace::notebook::SidebarTarget::FolderNew(i)
+                    | crate::app::workspace::notebook::SidebarTarget::FolderContext(i),
+                ) => Some(i),
+                _ => None,
+            };
+            row.and_then(|i| self.editor.workspace.as_ref()?.rows().get(i))
+                .map(|e| e.path.clone())
+        };
+        let animate = (cfg!(target_arch = "wasm32") || self.window.handle.is_some())
+            && self.animations_on()
+            && self.panels.sidebar.visible;
+        let now = Instant::now();
+        let prev_hot = self.panels.tree.fx.hot.clone();
+        self.panels.tree.fx.hot = hot.clone();
+        self.panels.tree.fx.moving = false;
+
+        if !animate {
+            self.panels.tree.fx.row_hovers.clear();
+            self.panels.tree.fx.returning = None;
+        } else {
+            if let Some(path) = &hot {
+                self.panels
+                    .tree
+                    .fx
+                    .row_hovers
+                    .entry(path.clone())
+                    .or_insert_with(|| (Fade::new(0.0, HOVER_IN.0, HOVER_IN.1), now));
+            }
+            let switched = hot.is_some() && hot != prev_hot;
+            let mut hover_moving = false;
+            self.panels.tree.fx.row_hovers.retain(|path, (fade, last)| {
+                let is_hot = hot.as_ref() == Some(path);
+                fade.to = if is_hot { 1.0 } else { 0.0 };
+                if is_hot {
+                    fade.set_tuning(HOVER_IN);
+                } else if switched {
+                    fade.set_tuning(HOVER_SWITCH);
+                } else {
+                    fade.set_tuning(HOVER_OUT);
+                }
+                let dt = now
+                    .saturating_duration_since(*last)
+                    .as_secs_f32()
+                    .min(0.032);
+                *last = now;
+                let m = fade.step(dt);
+                hover_moving |= m;
+                is_hot || m
+            });
+            self.panels.tree.fx.moving |= hover_moving;
+        }
+
+        // Compute sibling displacement targets while dragging to reorder.
+        let mut targets: HashMap<PathBuf, f32> = HashMap::new();
+        if let Some(drag) = self.panels.tree.drag.as_ref().filter(|d| d.active)
+            && let Some(reorder) = &drag.reorder
+            && let Some(ws) = &self.editor.workspace
+        {
+            let row_h = self.tree_row_height();
+            let rows = ws.rows();
+            let siblings: Vec<usize> = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.path.parent() == Some(reorder.parent_dir.as_path()))
+                .map(|(i, _)| i)
+                .collect();
+            let from_sib = siblings.iter().position(|&i| rows[i].path == drag.from);
+            if let Some(from_pos) = from_sib {
+                let from_idx = siblings[from_pos];
+                let drag_span = (rows[from_idx].end - from_idx) as f32 * row_h;
+                let before_pos = reorder
+                    .before
+                    .as_ref()
+                    .and_then(|b| siblings.iter().position(|&i| rows[i].path == *b))
+                    .unwrap_or(siblings.len());
+                // Convert `before_pos` (index into full `siblings`) to the insertion slot without `from_pos`.
+                let to_pos = if before_pos > from_pos {
+                    before_pos - 1
+                } else {
+                    before_pos
+                };
+                for (pos, &sib_idx) in siblings.iter().enumerate() {
+                    let shift = if from_pos < to_pos && pos > from_pos && pos <= to_pos {
+                        -drag_span
+                    } else if to_pos < from_pos && pos >= to_pos && pos < from_pos {
+                        drag_span
+                    } else {
+                        0.0
+                    };
+                    if shift != 0.0 {
+                        for row_entry in &rows[sib_idx..rows[sib_idx].end] {
+                            targets.insert(row_entry.path.clone(), shift);
+                        }
+                    }
+                }
+            } else {
+                // Cross-directory insertion preview: push siblings from `before` downward.
+                let before_pos = reorder
+                    .before
+                    .as_ref()
+                    .and_then(|b| siblings.iter().position(|&i| rows[i].path == *b))
+                    .unwrap_or(siblings.len());
+                for &sib_idx in siblings.iter().skip(before_pos) {
+                    for row_entry in &rows[sib_idx..rows[sib_idx].end] {
+                        targets.insert(row_entry.path.clone(), row_h);
+                    }
+                }
+            }
+        }
+
+        let row_h = self.tree_row_height();
+        let tree_x = self.layout.tree.x;
+        let tree_y = self.layout.tree.y;
+        let tree_bottom = self.layout.tree.bottom();
+        let mouse_y = self.pointer.mouse.1;
+        if let Some(drag) = self.panels.tree.drag.as_mut().filter(|d| d.active) {
+            let dt = drag.last.replace(now).map_or(1.0 / 120.0, |last| {
+                now.saturating_duration_since(last).as_secs_f32().min(0.032)
+            });
+            let card_x = drag.start_row.map_or(tree_x + 8.0, |r| r.x + 8.0);
+            let max_y = (tree_bottom - row_h).max(tree_y);
+            let card_y = (mouse_y - drag.grab_y + 1.0).clamp(tree_y, max_y);
+            drag.card_pos.target = [card_x, card_y];
+            if !animate {
+                drag.card_pos.snap();
+            } else if drag.card_pos.step(dt) {
+                self.panels.tree.fx.moving = true;
+            }
+        }
+
+        for (path, shift) in &targets {
+            self.panels
+                .tree
+                .fx
+                .row_springs
+                .entry(path.clone())
+                .or_insert_with(|| (Spring::new([0.0]), now))
+                .0
+                .target = [*shift];
+        }
+        let mut spring_moving = false;
+        self.panels
+            .tree
+            .fx
+            .row_springs
+            .retain(|path, (spring, last)| {
+                let target = targets.get(path).copied().unwrap_or(0.0);
+                spring.target = [target];
+                if !animate {
+                    spring.snap();
+                    return target != 0.0;
+                }
+                let dt = now
+                    .saturating_duration_since(*last)
+                    .as_secs_f32()
+                    .min(0.032);
+                *last = now;
+                let m = spring.step(dt);
+                spring_moving |= m;
+                m || target != 0.0
+            });
+        self.panels.tree.fx.moving |= spring_moving;
+
+        if let Some(ret) = &mut self.panels.tree.fx.returning {
+            let dt = now
+                .saturating_duration_since(ret.last)
+                .as_secs_f32()
+                .min(0.032);
+            ret.last = now;
+            if !ret.rect.step(dt) {
+                self.panels.tree.fx.returning = None;
+            }
+        }
+    }
+
     /// 处理按住文件树项时的鼠标移动，(`x`, `y`) 为鼠标的窗口坐标（逻辑像素）。
     ///
-    /// 移动距离超过 [`DRAG_THRESHOLD`] 后形成拖动，之后随鼠标位置重新计算放置目标；拖出窗口时
-    /// 交给系统的拖放（见 [`Self::drag_out`]）。
+    /// 移动距离超过 [`DRAG_THRESHOLD`] 后形成拖动，之后随鼠标位置重新计算放置目标或同目录排序槽位；
+    /// 拖出窗口时交给系统的拖放（见 [`Self::drag_out`]）。
     pub(in crate::app) fn drag_tree_item(&mut self, x: f32, y: f32) {
         let Some(drag) = &mut self.panels.tree.drag else {
             return;
@@ -113,13 +363,15 @@ impl App {
                 return;
             }
             drag.active = true;
+            self.panels.tree.fx.returning = None;
         }
 
         let paths = drag.paths.clone();
         if !self.layout.window.contains(x, y) && self.drag_out(&paths) {
             return;
         }
-        let target = self.drop_target(&paths, x, y, self.pointer.modifiers.alt_key());
+
+        let (target, reorder) = self.tree_drag_aim(&paths, x, y);
         // 只有鼠标所在行是收起的目录、且该目录正是当前放置目标时才计时；停留的目录改变时重新计时。
         let collapsed = self
             .tree_row_at(y)
@@ -132,16 +384,138 @@ impl App {
             return;
         };
         drag.target = target;
+        drag.reorder = reorder;
         if collapsed.as_ref() != drag.resting.as_ref().map(|(path, _)| path) {
             drag.resting = collapsed.map(|path| (path, Instant::now()));
         }
         self.request_redraw();
     }
 
+    fn tree_drag_aim(
+        &self,
+        paths: &[PathBuf],
+        x: f32,
+        y: f32,
+    ) -> (Option<PathBuf>, Option<TreeReorder>) {
+        let copy = self.pointer.modifiers.alt_key();
+        let ws = match self.editor.workspace.as_ref() {
+            Some(ws) => ws,
+            None => return (None, None),
+        };
+        let can_reorder = self.notebook_sidebar()
+            && paths.len() == 1
+            && !copy
+            && ws.extra_folders().is_empty()
+            && self.tree_sticky_at(y).is_none();
+
+        if !can_reorder {
+            return (self.drop_target(paths, x, y, copy), None);
+        }
+
+        if !self.layout.tree.contains(x, y) && !self.in_tree_overflow(x, y) {
+            return (None, None);
+        }
+
+        let rows = ws.rows();
+        let Some(index) = self.tree_row_at(y) else {
+            // Blank space below tree rows: move to root or reorder to end of root.
+            let dragged = &paths[0];
+            let in_root = dragged.parent() == Some(ws.root.as_path());
+            let reorder = Some(TreeReorder {
+                parent_dir: ws.root.clone(),
+                before: None,
+                row_index: rows.len(),
+            });
+            let target = (!in_root).then(|| ws.root.clone());
+            return (target, reorder);
+        };
+
+        let entry = &rows[index];
+        let dragged = &paths[0];
+        if !entry.chain().is_empty() {
+            return (self.drop_target(paths, x, y, copy), None);
+        }
+
+        let row_rect = self.tree_row_geometry(index).0;
+        let frac = ((y - row_rect.y) / row_rect.h.max(1.0)).clamp(0.0, 1.0);
+
+        // Middle 50% of a folder drops directly into that folder.
+        if entry.kind == EntryKind::Dir
+            && (0.25..=0.75).contains(&frac)
+            && !entry.path.starts_with(dragged)
+        {
+            let target = if dragged.parent() == Some(entry.path.as_path()) {
+                None
+            } else {
+                Some(entry.path.clone())
+            };
+            return (target, None);
+        }
+
+        // Cannot drop a folder into itself or inside its own subtree.
+        if entry.path.starts_with(dragged) && entry.path != *dragged {
+            return (None, None);
+        }
+
+        // Determine parent directory and `before` sibling path for insertion.
+        let (parent_dir, before) = if entry.kind == EntryKind::Dir && entry.expanded && frac > 0.75
+        {
+            // Bottom edge of an expanded folder aims at the very start inside that folder.
+            let first_child = rows.get(index + 1).and_then(|next| {
+                (next.path.parent() == Some(entry.path.as_path())).then(|| next.path.clone())
+            });
+            (entry.path.clone(), first_child)
+        } else {
+            let Some(parent_dir) = entry.path.parent().map(Path::to_path_buf) else {
+                return (None, None);
+            };
+            let siblings: Vec<&PathBuf> = rows
+                .iter()
+                .filter(|e| e.path.parent() == Some(parent_dir.as_path()))
+                .map(|e| &e.path)
+                .collect();
+            let pos = siblings.iter().position(|p| **p == entry.path);
+            let before = match pos {
+                Some(p) => {
+                    let threshold = if entry.kind == EntryKind::Dir {
+                        0.25
+                    } else {
+                        0.5
+                    };
+                    if frac < threshold {
+                        Some(siblings[p].clone())
+                    } else {
+                        siblings.get(p + 1).map(|p| (*p).clone())
+                    }
+                }
+                None => None,
+            };
+            (parent_dir, before)
+        };
+
+        if parent_dir.starts_with(dragged) {
+            return (None, None);
+        }
+
+        let target = if dragged.parent() == Some(parent_dir.as_path()) {
+            None
+        } else {
+            Some(parent_dir.clone())
+        };
+        (
+            target,
+            Some(TreeReorder {
+                parent_dir,
+                before,
+                row_index: index,
+            }),
+        )
+    }
+
     /// 处理鼠标松开。
     ///
-    /// 未形成拖动时按单击处理：只选中这一行，文件打开，目录展开或收起。已形成拖动时把被拖的
-    /// 各项放入目标目录。
+    /// 未形成拖动时按单击处理：只选中这一行，文件打开，目录展开或收起。
+    /// 已形成拖动时优先处理同目录手动排序，或跨目录移入目标目录。
     pub(in crate::app) fn release_tree_item(&mut self) {
         let Some(drag) = self.panels.tree.drag.take() else {
             return;
@@ -181,11 +555,139 @@ impl App {
             if let Some(dir) = self.drop_target(&drag.paths, x, y, true) {
                 self.copy_entries_into(drag.paths, dir);
             }
+        } else if let Some(reorder) = drag.reorder.as_ref().filter(|_| drag.target.is_none()) {
+            // Same-directory manual reorder.
+            if self.commit_tree_manual_reorder(&drag, reorder) {
+                self.refresh_pointer_hover();
+                self.request_redraw();
+                return;
+            }
+            self.start_tree_return(&drag);
         } else if let Some(dir) = drag.target {
             self.ask_move(drag.paths, dir);
+        } else {
+            self.start_tree_return(&drag);
         }
         self.refresh_pointer_hover();
         self.request_redraw();
+    }
+
+    fn commit_tree_manual_reorder(&mut self, drag: &TreeDrag, reorder: &TreeReorder) -> bool {
+        let Some(ws) = &self.editor.workspace else {
+            return false;
+        };
+        let drag_name = drag
+            .from
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_owned);
+        let Some(drag_name) = drag_name else {
+            return false;
+        };
+        let rows = ws.rows();
+        let siblings: Vec<PathBuf> = rows
+            .iter()
+            .filter(|e| e.path.parent() == Some(reorder.parent_dir.as_path()))
+            .map(|e| e.path.clone())
+            .collect();
+        let current_names: Vec<String> = siblings
+            .iter()
+            .filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned))
+            .collect();
+        if !current_names.contains(&drag_name) {
+            return false;
+        }
+        let mut next_names: Vec<String> = current_names
+            .iter()
+            .filter(|n| **n != drag_name)
+            .cloned()
+            .collect();
+        let insert_idx = reorder
+            .before
+            .as_ref()
+            .and_then(|b| b.file_name().and_then(|n| n.to_str()))
+            .and_then(|name| next_names.iter().position(|n| n == name))
+            .unwrap_or(next_names.len());
+        next_names.insert(insert_idx, drag_name);
+        if next_names == current_names {
+            return false;
+        }
+
+        // Snapshot drawn Y positions before rebuild so springs glide smoothly from old spots.
+        let animate =
+            (cfg!(target_arch = "wasm32") || self.window.handle.is_some()) && self.animations_on();
+        let mut drawn_y: HashMap<PathBuf, f32> = HashMap::new();
+        if animate {
+            for (i, entry) in rows.iter().enumerate() {
+                if entry.path.parent() == Some(reorder.parent_dir.as_path()) {
+                    let base_y = self.tree_row_top(i);
+                    let off = self.panels.tree.fx.row_offset(&entry.path);
+                    drawn_y.insert(entry.path.clone(), base_y + off);
+                }
+            }
+        }
+        let card_y = drag.card_pos.p[1] - 1.0;
+
+        self.apply_manual_reorder(&reorder.parent_dir, next_names);
+
+        if animate && let Some(ws) = &self.editor.workspace {
+            let now = Instant::now();
+            self.panels.tree.fx.row_springs.clear();
+            let rows = ws.rows();
+            for (i, entry) in rows.iter().enumerate() {
+                let is_dragged_subtree =
+                    entry.path == drag.from || entry.path.starts_with(&drag.from);
+                if is_dragged_subtree {
+                    let new_y = self.tree_row_top(i);
+                    let dragged_root_y = ws
+                        .row_of(&drag.from)
+                        .map_or(new_y, |r| self.tree_row_top(r));
+                    let from_off = card_y - dragged_root_y;
+                    if from_off.abs() > 0.25 {
+                        self.panels.tree.fx.row_springs.insert(
+                            entry.path.clone(),
+                            (Spring::from_to([from_off], [0.0]), now),
+                        );
+                        self.panels.tree.fx.moving = true;
+                    }
+                } else if entry.path.parent() == Some(reorder.parent_dir.as_path())
+                    && let Some(&old_y) = drawn_y.get(&entry.path)
+                {
+                    let new_y = self.tree_row_top(i);
+                    let from_off = old_y - new_y;
+                    if from_off.abs() > 0.25 {
+                        for child in &rows[i..entry.end] {
+                            self.panels.tree.fx.row_springs.insert(
+                                child.path.clone(),
+                                (Spring::from_to([from_off], [0.0]), now),
+                            );
+                        }
+                        self.panels.tree.fx.moving = true;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn start_tree_return(&mut self, drag: &TreeDrag) {
+        let animate =
+            (cfg!(target_arch = "wasm32") || self.window.handle.is_some()) && self.animations_on();
+        let Some(origin) = drag.start_row.filter(|_| animate) else {
+            self.panels.tree.fx.row_springs.clear();
+            return;
+        };
+        let w = (origin.w - 16.0).max(40.0);
+        let h = (origin.h - 2.0).max(20.0);
+        let from = [drag.card_pos.p[0], drag.card_pos.p[1], w, h];
+        let to = [origin.x + 8.0, origin.y + 1.0, w, h];
+        self.panels.tree.fx.returning = Some(TreeDragReturn {
+            name: drag.name.clone(),
+            kind: drag.kind,
+            rect: Spring::from_to(from, to),
+            last: Instant::now(),
+        });
+        self.panels.tree.fx.moving = true;
     }
 
     /// 把拖出窗口的 `paths` 交给系统的拖放，交出后结束窗口内的拖动；返回是否已交出。
@@ -220,7 +722,8 @@ impl App {
 
     /// 取消拖动（按下 Esc 或窗口失去焦点），不移动任何文件。
     pub(in crate::app) fn cancel_tree_drag(&mut self) {
-        if self.panels.tree.drag.take().is_some_and(|d| d.active) {
+        if let Some(drag) = self.panels.tree.drag.take().filter(|d| d.active) {
+            self.start_tree_return(&drag);
             self.refresh_pointer_hover();
             self.request_redraw();
         }

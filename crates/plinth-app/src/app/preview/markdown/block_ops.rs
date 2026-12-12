@@ -2,19 +2,18 @@
 
 use std::ops::Range;
 
-use crate::app::input::context_menu::{MenuCommand, MenuEntry, MenuTarget};
 use plinth_core::{Change, EditKind, Selection, Transaction};
 use plinth_editor::DocumentId;
 use plinth_preview::markdown::blocks::{self, BlockUnit, BlockUnitKind, DropTarget, ListMarker};
 use plinth_render::Rect;
-use plinth_richtext::{
-    EditPlan,
-    commands::{BlockConversion, plan_block_convert},
-};
+use plinth_richtext::EditPlan;
+use web_time::{Duration, Instant};
 
 use crate::app::{App, Drag, Focus};
 
 const DRAG_THRESHOLD: f32 = 4.0;
+/// 鼠标首次进入左侧拖拽区后等待该时长再显示句柄并切换抓取光标，避免扫过或快速点击正文时误触。
+pub(crate) const HANDLE_HOVER_DELAY: Duration = Duration::from_millis(90);
 
 /// 当前帧排版出来的单个可操作块或列表项命中框与手柄位置。
 #[derive(Clone, Debug)]
@@ -22,6 +21,7 @@ pub(crate) struct BlockHit {
     pub(crate) unit: BlockUnit,
     pub(crate) rect: Rect,
     pub(crate) handle: Rect,
+    pub(crate) bar_x: f32,
 }
 
 /// 临时块级选区（点击/Shift-点击手柄或边缘框选产生；输入或点正文即消散）。
@@ -71,15 +71,19 @@ pub(crate) struct MarginMarquee {
     pub(crate) revision: u64,
     pub(crate) start: (f32, f32),
     pub(crate) current: (f32, f32),
+    pub(crate) start_doc_y: f32,
+    pub(crate) current_doc_y: f32,
     pub(crate) active: bool,
 }
 
 impl MarginMarquee {
-    pub(crate) fn rect(&self) -> Rect {
+    pub(crate) fn rect(&self, origin_y: f32) -> Rect {
         let x0 = self.start.0.min(self.current.0);
-        let y0 = self.start.1.min(self.current.1);
         let x1 = self.start.0.max(self.current.0);
-        let y1 = self.start.1.max(self.current.1);
+        let sy = origin_y + self.start_doc_y;
+        let cy = origin_y + self.current_doc_y;
+        let y0 = sy.min(cy);
+        let y1 = sy.max(cy);
         Rect::new(x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0))
     }
 }
@@ -91,9 +95,12 @@ pub(crate) struct BlockUiState {
     pub(crate) body_x: Option<(f32, f32)>,
     pub(crate) hover_unit: Option<Range<usize>>,
     pub(crate) hover_on_handle: bool,
+    pub(crate) hover_since: Option<Instant>,
+    pub(crate) hover_shown: bool,
     pub(crate) selection: Option<BlockSelection>,
     pub(crate) drag: Option<BlockDrag>,
     pub(crate) marquee: Option<MarginMarquee>,
+    pub(crate) fx: super::block_drag_fx::BlockDragFx,
 }
 
 impl BlockUiState {
@@ -102,13 +109,47 @@ impl BlockUiState {
         self.body_x = None;
         self.hover_unit = None;
         self.hover_on_handle = false;
+        self.hover_since = None;
+        self.hover_shown = false;
         self.selection = None;
         self.drag = None;
         self.marquee = None;
+        self.fx.clear();
     }
 
     pub(crate) fn clear_selection(&mut self) {
         self.selection = None;
+    }
+
+    pub(crate) fn handle_hover_ready(&self) -> bool {
+        self.hover_on_handle
+            && (self.hover_shown
+                || self
+                    .hover_since
+                    .is_some_and(|since| since.elapsed() >= HANDLE_HOVER_DELAY))
+    }
+
+    pub(crate) fn handle_hover_due(&self, now: Instant) -> Option<Instant> {
+        if !self.hover_on_handle || self.hover_shown {
+            return None;
+        }
+        let due = self.hover_since? + HANDLE_HOVER_DELAY;
+        (due > now).then_some(due)
+    }
+
+    pub(crate) fn promote_handle_hover(&mut self, now: Instant) -> bool {
+        if !self.hover_on_handle || self.hover_shown {
+            return false;
+        }
+        if self
+            .hover_since
+            .is_some_and(|since| now >= since + HANDLE_HOVER_DELAY)
+        {
+            self.hover_shown = true;
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -120,89 +161,107 @@ impl App {
         sel.matches(doc.id, doc.revision).then(|| sel.clone())
     }
 
-    /// 命中当前可见块手柄时返回 `blocks.hits` 下标。
+    /// 命中左侧块拖拽条热区时返回 `blocks.hits` 下标。
     pub(crate) fn block_handle_at(&self, x: f32, y: f32) -> Option<usize> {
-        if !self.markdown_live() || !self.preview.markdown.area.contains(x, y) {
+        if !self.markdown_live()
+            || !self.preview.markdown.area.contains(x, y)
+            || !self.preview.markdown.blocks.handle_hover_ready()
+        {
             return None;
         }
-        let state = &self.preview.markdown.blocks;
-        let sel = self.active_block_selection();
-        let hovered = state.hover_unit.as_ref();
-        // 选择垂直中心最接近鼠标的可见手柄，避免纵向滑动时粘滞到上一项的扩展热区。
-        state
+        self.preview
+            .markdown
+            .blocks
             .hits
             .iter()
             .enumerate()
-            .filter(|(_, hit)| {
-                let visible = hovered == Some(&hit.unit.range)
-                    || sel.as_ref().is_some_and(|s| s.contains(&hit.unit.range));
-                visible && hit.handle.inset(-2.0, -2.0).contains(x, y)
-            })
+            .filter(|(_, hit)| hit.handle.contains(x, y))
             .min_by(|(_, a), (_, b)| {
                 let da = (a.handle.y + a.handle.h * 0.5 - y).abs();
                 let db = (b.handle.y + b.handle.h * 0.5 - y).abs();
-                da.total_cmp(&db)
-                    .then_with(|| b.unit.list_depth.cmp(&a.unit.list_depth))
+                b.unit
+                    .list_depth
+                    .cmp(&a.unit.list_depth)
                     .then_with(|| a.rect.h.total_cmp(&b.rect.h))
+                    .then_with(|| da.total_cmp(&db))
             })
             .map(|(i, _)| i)
     }
 
-    /// 鼠标在实时预览内移动时更新左侧块手柄悬停状态。
+    /// 鼠标在实时预览内移动时更新左侧块手柄悬停状态（仅悬停到左侧拖拽条区域时激活）。
     pub(crate) fn update_block_hover(&mut self, x: f32, y: f32) {
         if !self.markdown_live()
             || !self.preview.markdown.area.contains(x, y)
-            || self
-                .overlays
-                .context_menu
-                .as_ref()
-                .is_some_and(|menu| !matches!(menu.target, MenuTarget::BlockHandle { .. }))
+            || self.overlays.context_menu.is_some()
             || self.overlays.picker.open
             || self.hits.suggest_card.is_some_and(|c| c.contains(x, y))
         {
             let changed = self.preview.markdown.blocks.hover_unit.take().is_some()
                 || self.preview.markdown.blocks.hover_on_handle;
             self.preview.markdown.blocks.hover_on_handle = false;
+            self.preview.markdown.blocks.hover_since = None;
+            self.preview.markdown.blocks.hover_shown = false;
             if changed {
                 self.request_redraw();
             }
             return;
         }
-        // 在手柄列上下滑动时，直接按最近手柄中心切换，避免被前一块的 handle 热区卡住。
         let direct_handle = self
             .preview
             .markdown
             .blocks
             .hits
             .iter()
-            .filter(|h| h.handle.inset(-2.0, -2.0).contains(x, y))
+            .filter(|h| h.handle.contains(x, y))
             .min_by(|a, b| {
                 let da = (a.handle.y + a.handle.h * 0.5 - y).abs();
                 let db = (b.handle.y + b.handle.h * 0.5 - y).abs();
-                da.total_cmp(&db)
-                    .then_with(|| b.unit.list_depth.cmp(&a.unit.list_depth))
+                b.unit
+                    .list_depth
+                    .cmp(&a.unit.list_depth)
                     .then_with(|| a.rect.h.total_cmp(&b.rect.h))
+                    .then_with(|| da.total_cmp(&db))
             });
         let (next_unit, on_handle) = if let Some(hit) = direct_handle {
             (Some(hit.unit.range.clone()), true)
         } else {
-            let body_unit = self
-                .preview
-                .markdown
-                .blocks
-                .hits
-                .iter()
-                .filter(|h| y >= h.rect.y - 2.0 && y <= h.rect.bottom() + 2.0)
-                .min_by(|a, b| a.rect.h.total_cmp(&b.rect.h))
-                .map(|h| h.unit.range.clone());
-            (body_unit, false)
+            (None, false)
         };
         let state = &mut self.preview.markdown.blocks;
-        if state.hover_unit != next_unit || state.hover_on_handle != on_handle {
-            state.hover_unit = next_unit;
-            state.hover_on_handle = on_handle;
+        let unit_changed = state.hover_unit != next_unit || state.hover_on_handle != on_handle;
+        let was_on_handle = state.hover_on_handle;
+        state.hover_unit = next_unit;
+        state.hover_on_handle = on_handle;
+        if on_handle {
+            if !was_on_handle {
+                if state.fx.any_handle_visible() {
+                    state.hover_shown = true;
+                    state.hover_since = Some(Instant::now() - HANDLE_HOVER_DELAY);
+                } else {
+                    state.hover_shown = false;
+                    state.hover_since = Some(Instant::now());
+                }
+            }
+        } else {
+            state.hover_since = None;
+            state.hover_shown = false;
+        }
+        if unit_changed && (state.hover_shown || state.fx.animating()) {
             self.request_redraw();
         }
+    }
+
+    /// 左侧块手柄悬停延迟计时：未到期时返回下次唤醒时间，到期时激活句柄并刷新光标与重绘。
+    pub(in crate::app) fn block_handle_hover_tick(&mut self, now: Instant) -> Option<Instant> {
+        if let Some(due) = self.preview.markdown.blocks.handle_hover_due(now) {
+            return Some(due);
+        }
+        if self.preview.markdown.blocks.promote_handle_hover(now) {
+            self.refresh_pointer_hover();
+            self.update_cursor_icon();
+            self.request_redraw();
+        }
+        None
     }
 
     /// 左键按下块手柄：进入 `Drag::BlockHandle` 准备状态（短按选中，拖过 4px 重排）。
@@ -260,7 +319,11 @@ impl App {
             drag.dragging = true;
         }
         if drag.dragging {
-            drag.drop = self.compute_drop_slot(&drag, x, y);
+            self.scroll_markdown_while_dragging(y);
+            let area = self.preview.markdown.area;
+            let clamped_y = y.clamp(area.y, area.bottom());
+            drag.current = (x, clamped_y);
+            drag.drop = self.compute_drop_slot(&drag, x, clamped_y);
         }
         self.preview.markdown.blocks.drag = Some(drag);
         self.request_redraw();
@@ -276,6 +339,7 @@ impl App {
         }
         self.preview.markdown.blocks.drag = None;
         self.preview.markdown.blocks.marquee = None;
+        self.preview.markdown.blocks.fx.cancel_drag();
         self.pointer.drag = Drag::None;
         if self.active_block_selection().is_none()
             && matches!(
@@ -458,16 +522,60 @@ impl App {
             return;
         };
         if drag.dragging {
+            let card_content_origin = self
+                .preview
+                .markdown
+                .blocks
+                .fx
+                .card_rect
+                .map(|r| (r.x + 8.0, r.y + 6.0));
             if let Some(slot) = drag.drop {
-                let _ = self.apply_block_move(&drag.ranges, &slot.target);
+                if let Some(moved_byte) = self.apply_block_move(&drag.ranges, &slot.target, false)
+                    && let Some(origin) = card_content_origin
+                    && self.animations_on()
+                    && let Some((doc_id, rev)) = self.editor.active().map(|d| (d.id, d.revision))
+                {
+                    self.preview.markdown.blocks.fx.start_drop_glide(
+                        doc_id,
+                        rev,
+                        moved_byte,
+                        drag.ranges.len(),
+                        origin,
+                    );
+                } else {
+                    self.preview.markdown.blocks.fx.cancel_drag();
+                }
+            } else {
+                self.preview.markdown.blocks.fx.cancel_drag();
             }
             self.request_redraw();
             return;
         }
 
-        // 短按（未超出拖拽阈值）：切换或 Shift 扩展临时块选区。
+        // 短按（未超出拖拽阈值）：二次点击已单独选中的块时取消选中，否则选中或 Shift 扩展临时块选区。
         let shift = self.pointer.modifiers.shift_key();
         let clicked = drag.clicked_unit.range.clone();
+        if !shift
+            && self.active_block_selection().is_some_and(|prev| {
+                prev.doc == drag.doc
+                    && prev.revision == drag.revision
+                    && prev.ranges.len() == 1
+                    && prev.ranges[0] == clicked
+            })
+        {
+            self.preview.markdown.blocks.selection = None;
+            if matches!(
+                self.preview.markdown.session.overlays.active,
+                plinth_richtext::overlay::ActiveOverlay::BlockSelection(_)
+            ) {
+                self.preview
+                    .markdown
+                    .session
+                    .dispatch(plinth_richtext::SessionInput::DismissOverlay);
+            }
+            self.request_redraw();
+            return;
+        }
         let next = if shift
             && let Some(prev) = self.active_block_selection()
             && prev.doc == drag.doc
@@ -512,78 +620,7 @@ impl App {
             doc.selection = Selection::point(pos);
         }
         self.preview.markdown.blocks.selection = Some(next);
-        if !shift {
-            self.open_context_menu(
-                MenuTarget::BlockHandle {
-                    doc: drag.doc,
-                    revision: drag.revision,
-                    unit: drag.clicked_unit,
-                },
-                (drag.start.0 + 14.0, drag.start.1),
-            );
-        }
         self.request_redraw();
-    }
-
-    pub(in crate::app) fn block_conversion_menu(&self, unit: &BlockUnit) -> Vec<MenuEntry> {
-        let Some(doc) = self.editor.active() else {
-            return Vec::new();
-        };
-        let Some(rope) = doc.text().rope() else {
-            return Vec::new();
-        };
-        let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
-        let Some(block) = self
-            .preview
-            .markdown
-            .session
-            .parsed
-            .as_ref()
-            .and_then(|parsed| parsed.blocks.get(unit.block_index))
-        else {
-            return Vec::new();
-        };
-        BlockConversion::ALL
-            .into_iter()
-            .filter(|&target| plan_block_convert(rope, unit, block, target, crlf).is_some())
-            .map(|target| MenuEntry::Item(MenuCommand::BlockConvert(target), true))
-            .collect()
-    }
-
-    pub(in crate::app) fn convert_live_block(
-        &mut self,
-        id: DocumentId,
-        revision: u64,
-        unit: &BlockUnit,
-        target: BlockConversion,
-    ) {
-        if !self.markdown_live() {
-            return;
-        }
-        let Some(doc) = self
-            .editor
-            .active()
-            .filter(|doc| doc.id == id && doc.revision == revision)
-        else {
-            return;
-        };
-        let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
-        let Some(rope) = doc.text().rope() else {
-            return;
-        };
-        let Some(block) = self
-            .preview
-            .markdown
-            .session
-            .parsed
-            .as_ref()
-            .and_then(|parsed| parsed.blocks.get(unit.block_index))
-        else {
-            return;
-        };
-        if let Some(plan) = plan_block_convert(rope, unit, block, target, crlf) {
-            self.apply_native_block_plan(plan);
-        }
     }
 
     fn apply_native_block_plan(&mut self, plan: EditPlan) -> bool {
@@ -661,11 +698,22 @@ impl App {
         self.clear_table_selection_overlay();
         self.clear_block_selection_overlay();
         self.preview.markdown.selection = None;
+        let scroll = self.preview.markdown.scroll();
+        let origin_y = self
+            .preview
+            .markdown
+            .session
+            .layout
+            .as_ref()
+            .map_or(area.y - scroll, |l| l.origin_y(area.y, scroll));
+        let start_doc_y = y - origin_y;
         self.preview.markdown.blocks.marquee = Some(MarginMarquee {
             doc: doc_id,
             revision: doc_rev,
             start: (x, y),
             current: (x, y),
+            start_doc_y,
+            current_doc_y: start_doc_y,
             active: false,
         });
         self.pointer.drag = Drag::MarginMarquee;
@@ -673,28 +721,81 @@ impl App {
         true
     }
 
-    /// 更新边缘框选矩形，并实时选中相交的所有顶层块单元。
+    /// 更新边缘框选矩形，并在超出上下视口边缘时滚动并按文档坐标匹配所有相交顶层块。
     pub(in crate::app) fn drag_margin_marquee(&mut self, x: f32, y: f32) {
         let Some(mut marquee) = self.preview.markdown.blocks.marquee.take() else {
             return;
         };
-        marquee.current = (x, y);
         if !marquee.active && (x - marquee.start.0).hypot(y - marquee.start.1) > DRAG_THRESHOLD {
             marquee.active = true;
         }
         if marquee.active {
-            let rect = marquee.rect();
-            let selected: Vec<Range<usize>> = self
+            self.scroll_markdown_while_dragging(y);
+            let area = self.preview.markdown.area;
+            let scroll = self.preview.markdown.scroll();
+            let clamped_y = y.clamp(area.y, area.bottom());
+            let origin_y = self
                 .preview
                 .markdown
-                .blocks
-                .hits
-                .iter()
-                .filter(|h| {
-                    h.unit.list_depth == 0 && h.rect.bottom() >= rect.y && h.rect.y <= rect.bottom()
-                })
-                .map(|h| h.unit.range.clone())
-                .collect();
+                .session
+                .layout
+                .as_ref()
+                .map_or(area.y - scroll, |l| l.origin_y(area.y, scroll));
+            marquee.current = (x, clamped_y);
+            marquee.current_doc_y = clamped_y - origin_y;
+
+            let doc_y0 = marquee.start_doc_y.min(marquee.current_doc_y);
+            let doc_y1 = marquee.start_doc_y.max(marquee.current_doc_y);
+            let screen_rect = marquee.rect(origin_y);
+            let mut selected: Vec<Range<usize>> = Vec::new();
+            if let (Some(rope), Some(laid), Some(parsed)) = (
+                self.editor.active().and_then(|d| d.text().rope()),
+                self.preview.markdown.session.layout.as_ref(),
+                self.preview.markdown.session.parsed.as_deref(),
+            ) {
+                let skip_first = parsed.properties.is_some();
+                for (b, block_top, laid_block) in laid.iter_blocks() {
+                    if skip_first && b == 0 {
+                        continue;
+                    }
+                    let Some(block_range) = parsed.ranges.get(b) else {
+                        continue;
+                    };
+                    if block_range.is_empty() || block_range.end > rope.len_bytes() {
+                        continue;
+                    }
+                    let block_bottom = block_top + laid_block.height;
+                    if block_bottom < doc_y0 || block_top > doc_y1 {
+                        continue;
+                    }
+                    let Some(block) = parsed.blocks.get(b) else {
+                        continue;
+                    };
+                    if matches!(block, plinth_preview::markdown::Block::List(..))
+                        && !(doc_y0 <= block_top && block_bottom <= doc_y1)
+                    {
+                        let list_items: Vec<Range<usize>> = self
+                            .preview
+                            .markdown
+                            .blocks
+                            .hits
+                            .iter()
+                            .filter(|h| {
+                                h.unit.block_index == b
+                                    && h.unit.list_depth == 0
+                                    && h.rect.bottom() >= screen_rect.y
+                                    && h.rect.y <= screen_rect.bottom()
+                            })
+                            .map(|h| h.unit.range.clone())
+                            .collect();
+                        if !list_items.is_empty() {
+                            selected.extend(list_items);
+                            continue;
+                        }
+                    }
+                    selected.extend(block_unit_ranges_for(rope, b, block, block_range));
+                }
+            }
             let norm = blocks::normalize_ranges(&selected);
             if norm.is_empty() {
                 self.preview.markdown.blocks.selection = None;
@@ -706,6 +807,8 @@ impl App {
                     ranges: norm,
                 });
             }
+        } else {
+            marquee.current = (x, y);
         }
         self.preview.markdown.blocks.marquee = Some(marquee);
         self.request_redraw();
@@ -739,39 +842,30 @@ impl App {
         self.request_redraw();
     }
 
-    /// 以单步原子事务将选定块移动到目标槽位 `target`。
-    pub(crate) fn apply_block_move(
+    /// 以单步原子事务将选定块移动到目标槽位 `target`，成功时返回新文档中已移动内容起点的字节偏移。
+    fn apply_block_move(
         &mut self,
         ranges: &[Range<usize>],
         target: &DropTarget,
-    ) -> bool {
+        slide: bool,
+    ) -> Option<usize> {
         self.parse_markdown_inline();
-        let Some(doc) = self.editor.active() else {
-            return false;
-        };
-        let Some(rope) = doc.text().rope() else {
-            return false;
-        };
-        let Some(parsed) = self
+        let doc = self.editor.active()?;
+        let rope = doc.text().rope()?;
+        let parsed = self
             .preview
             .markdown
             .session
             .parsed
             .as_ref()
             .filter(|_| self.preview.markdown.doc == Some(doc.id))
-            .cloned()
-        else {
-            return false;
-        };
+            .cloned()?;
         let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
         let source = rope.to_string();
-        let Some((diff_bytes, replacement, caret_abs)) =
-            blocks::plan_move_units(&source, &parsed, ranges, target, crlf)
-        else {
-            return false;
-        };
-        let plan = build_byte_diff_plan(rope, &diff_bytes, &replacement, caret_abs, true);
-        self.apply_native_block_plan(plan)
+        let (diff_bytes, replacement, caret_abs) =
+            blocks::plan_move_units(&source, &parsed, ranges, target, crlf)?;
+        let plan = build_byte_diff_plan(rope, &diff_bytes, &replacement, caret_abs, slide);
+        self.apply_native_block_plan(plan).then_some(caret_abs)
     }
 
     /// 原子删除当前临时块选区中的所有块。
@@ -828,6 +922,24 @@ impl App {
         }
         true
     }
+}
+
+fn block_unit_ranges_for(
+    rope: &ropey::Rope,
+    block_index: usize,
+    block: &plinth_preview::markdown::Block,
+    block_range: &Range<usize>,
+) -> Vec<Range<usize>> {
+    let line_idx = rope.byte_to_line(block_range.start);
+    let slice_base = rope.line_to_byte(line_idx);
+    let slice_end = rope.byte_to_char(block_range.end.min(rope.len_bytes()));
+    let slice_end_byte = rope.char_to_byte(slice_end);
+    let slice = rope.byte_slice(slice_base..slice_end_byte).to_string();
+    blocks::scan_block_units(&slice, slice_base, block_index, block, block_range)
+        .into_iter()
+        .filter(|u| u.list_depth == 0)
+        .map(|u| u.range)
+        .collect()
 }
 
 fn build_byte_diff_plan(

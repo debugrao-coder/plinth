@@ -7,12 +7,12 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::convert::destination;
-use crate::docx;
+use crate::{docx, docxml};
 
 use super::localize::{fence_marker, map_markdown_links};
 use super::source::{
-    SourceTree, decode_text, dir_of_posix, file_name_posix, is_docx_path, is_markdown_path,
-    join_posix, resolve_source_target, stem_posix,
+    SourceTree, decode_text, dir_of_posix, file_name_posix, is_docx_path, is_docxml_entry,
+    is_markdown_path, join_posix, resolve_source_target, stem_posix,
 };
 use super::{ImportPlan, ImportWarning, relative_posix_path, sanitize_file_name, unique_rel_path};
 
@@ -30,6 +30,16 @@ pub(crate) fn convert(tree: &SourceTree, assets_dir: &str) -> ImportPlan {
                 assets_dir,
                 &mut used_docs,
                 &mut used_assets,
+                &mut plan,
+            );
+            continue;
+        }
+        if is_docxml_entry(old_rel, bytes) {
+            import_docxml_entry(
+                (old_rel, bytes),
+                tree,
+                assets_dir,
+                (&mut used_docs, &mut used_assets, &mut copied_sources),
                 &mut plan,
             );
             continue;
@@ -120,6 +130,106 @@ pub(crate) fn import_docx_entry(
         used_assets,
         plan,
     );
+}
+
+pub(crate) fn import_docxml_entry(
+    (old_rel, bytes): (&str, &[u8]),
+    tree: &SourceTree,
+    assets_dir: &str,
+    (used_docs, used_assets, copied_sources): (
+        &mut HashSet<String>,
+        &mut HashSet<String>,
+        &mut HashMap<String, String>,
+    ),
+    plan: &mut ImportPlan,
+) {
+    let converted = match docxml::convert(bytes) {
+        Ok(c) => c,
+        Err(err) => {
+            plan.warnings.push(ImportWarning {
+                path: old_rel.to_owned(),
+                message: format!("Failed to convert DocxXML: {err}"),
+            });
+            return;
+        }
+    };
+
+    let doc_new = unique_rel_path(&clean_rel_md(old_rel), used_docs);
+    if plan.entry_rel.is_none() {
+        plan.entry_rel = Some(doc_new.clone());
+    }
+    let doc_old_dir = dir_of_posix(old_rel);
+    let doc_new_dir = dir_of_posix(&doc_new);
+
+    let rewritten = map_markdown_links(&converted.markdown, |is_image, label, target| {
+        let (resolved_old, anchor) = resolve_source_target(doc_old_dir, target)
+            .filter(|(p, _)| tree.files.contains_key(p))
+            .or_else(|| resolve_root_target(tree, target))?;
+
+        if let Some(target_bytes) = tree.files.get(&resolved_old) {
+            if is_docxml_entry(&resolved_old, target_bytes) {
+                plan.links_rewritten += 1;
+                let target_md = clean_rel_md(&resolved_old);
+                let rel = relative_posix_path(doc_new_dir, &target_md);
+                let dest = destination(&format!("{rel}{anchor}"));
+                return Some(if is_image {
+                    format!("![{label}]({dest})")
+                } else {
+                    format!("[{label}]({dest})")
+                });
+            }
+            if is_markdown_path(&resolved_old) {
+                plan.links_rewritten += 1;
+                let rel = relative_posix_path(doc_new_dir, &resolved_old);
+                let dest = destination(&format!("{rel}{anchor}"));
+                return Some(if is_image {
+                    format!("![{label}]({dest})")
+                } else {
+                    format!("[{label}]({dest})")
+                });
+            }
+        }
+
+        if let Some(asset_rel) = copied_sources.get(&resolved_old) {
+            plan.links_rewritten += 1;
+            let rel = relative_posix_path(doc_new_dir, asset_rel);
+            let dest = destination(&format!("{rel}{anchor}"));
+            return Some(if is_image {
+                format!("![{label}]({dest})")
+            } else {
+                format!("[{label}]({dest})")
+            });
+        }
+
+        if let Some(asset_bytes) = tree.files.get(&resolved_old) {
+            let desired = join_posix(
+                assets_dir,
+                &sanitize_file_name(file_name_posix(&resolved_old)),
+            );
+            let asset_rel = unique_rel_path(&desired, used_assets);
+            plan.assets.insert(asset_rel.clone(), asset_bytes.clone());
+            copied_sources.insert(resolved_old, asset_rel.clone());
+            plan.links_rewritten += 1;
+            let rel = relative_posix_path(doc_new_dir, &asset_rel);
+            let dest = destination(&format!("{rel}{anchor}"));
+            return Some(if is_image {
+                format!("![{label}]({dest})")
+            } else {
+                format!("[{label}]({dest})")
+            });
+        }
+
+        None
+    });
+
+    plan.documents.insert(doc_new, rewritten);
+}
+
+fn resolve_root_target(tree: &SourceTree, raw_target: &str) -> Option<(String, String)> {
+    let (resolved, anchor) = resolve_source_target("", raw_target)?;
+    tree.files
+        .contains_key(&resolved)
+        .then_some((resolved, anchor))
 }
 
 fn clean_rel_md(rel: &str) -> String {

@@ -7,10 +7,10 @@
 
 use std::collections::BTreeMap;
 
-use plinth_ext::Tier;
 use plinth_i18n::t;
 
 use super::*;
+use crate::extensions::Tier;
 use crate::keymap::{self, Custom, Preset};
 
 impl App {

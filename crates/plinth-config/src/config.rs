@@ -70,10 +70,14 @@ pub struct Config {
     pub hot_exit: Option<bool>,
     /// 关闭窗口或退出前是否先确认，默认为否。
     pub confirm_close: Option<bool>,
-    /// 启动时打开上次退出时打开的目录和标签，默认为开。
+    /// 兼容旧版配置：`startup_behavior` 未设置且本项为 `false` 时，等同于 [`StartupBehavior::NewFile`]。
     ///
-    /// 关闭后每次启动都显示开始页；命令行指定了目录或文件时仍然打开。
+    /// 启动行为现在由 [`Config::startup_behavior`] 控制；命令行指定了目录或文件时仍然直接打开目标。
     pub restore_folder: Option<bool>,
+    /// 启动时的默认行为：打开新文件、恢复上次的文件夹，或恢复上次的文件和文件夹。
+    pub startup_behavior: Option<StartupBehavior>,
+    /// 默认文件位置：在「打开新文件」启动或对话框无当前工作目录时用作默认文件夹，未设置时为空。
+    pub default_file_location: Option<String>,
     /// 把目录拖进已打开目录的窗口时怎样处理，默认每次询问。
     pub drop_folder: Option<FolderDrop>,
     /// 已经打开了目录的窗口里再打开另一个目录时，`true` 在新窗口打开，`false` 在此窗口打开
@@ -133,9 +137,10 @@ pub struct Config {
     pub markdown_paragraph_spacing: Option<f32>,
     /// Markdown 正文的附加字间距（em）。
     pub markdown_letter_spacing: Option<f32>,
-    /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
-    /// 写从 1 起的行号。
+    /// Markdown 可编辑预览是否在左侧显示原文行号，默认为否。
     pub markdown_line_numbers: Option<bool>,
+    /// Markdown 代码块是否显示行号与分隔竖线，默认为否。
+    pub markdown_code_line_numbers: Option<bool>,
     /// Markdown 文件的源代码是否也使用写作快捷键（标题、列表、链接等），默认为是；可编辑的
     /// 预览总是使用。
     pub markdown_shortcuts: Option<bool>,
@@ -147,12 +152,18 @@ pub struct Config {
     pub markdown_preserve_line_breaks: Option<bool>,
     /// 可编辑的预览中用鼠标选中文字后是否显示格式工具栏，默认为是。
     pub markdown_selection_toolbar: Option<bool>,
+    /// 实时编辑 Markdown 时是否自动配对行内成对符号（`*`、`_`、`` ` ``、`~`、`$`），默认为是。
+    pub markdown_auto_pair: Option<bool>,
+    /// 在 Markdown 实时排版中是否支持按 Tab / Shift+Tab 跳出行内格式或配对符号，默认为是。
+    pub markdown_tab_escape: Option<bool>,
     /// 粘贴、拖入 Markdown 的图片的目录，相对文档所在的目录，`${filename}` 表示文档主名；未设置
     /// 时为文档所在的目录。
     pub markdown_image_folder: Option<String>,
     /// 粘贴图片的文件名（不含扩展名），`${filename}` 表示文档主名，`${date}` 表示粘贴时刻，
     /// 未设置时为 `image`。
     pub markdown_image_name: Option<String>,
+    /// 向 Markdown 正文拖入非图片文件时的处理方式，默认为直接打开。
+    pub markdown_drop_file_action: Option<DropFileAction>,
     /// 是否定时检查更新（启动后 5 秒、之后每天一次），默认为是。
     ///
     /// 关闭后仍可从菜单「检查更新…」手动检查。
@@ -220,6 +231,14 @@ pub struct Config {
     pub format_on_save_exclude: Vec<String>,
     /// Glob patterns excluded from workspace browsing and search.
     pub files_exclude: Vec<String>,
+    /// 是否将打开过的文件夹与外部文件记入最近列表，默认为是。
+    pub remember_recent_files: Option<bool>,
+    /// 文件树可见性预设（全部文件 / 仅受支持格式 / 自定义排除规则）。
+    pub files_visibility: Option<FileTreeVisibility>,
+    /// 新建文档与默认保存使用的行尾风格（LF 或 CRLF）。
+    pub default_line_ending: Option<DefaultEol>,
+    /// 保存时是否在文件末尾补充换行（`.editorconfig` 优先级更高）。
+    pub insert_final_newline: Option<bool>,
     /// 各语言的格式化命令，键是语言的 id。
     ///
     /// 没写的语言自动选择工具。
@@ -296,6 +315,19 @@ impl Config {
     pub const PARAGRAPH_SPACING_RANGE: std::ops::RangeInclusive<f32> = 0.0..=4.0;
     /// Markdown 正文字间距的合法范围（em）。
     pub const LETTER_SPACING_RANGE: std::ops::RangeInclusive<f32> = -0.05..=0.25;
+
+    /// 返回生效的启动行为：优先读取 [`Config::startup_behavior`]；若未设置且存在旧版
+    /// `restoreFolder: false`，映射为 [`StartupBehavior::NewFile`]；否则默认为
+    /// [`StartupBehavior::RestoreFilesAndFolders`]。
+    pub fn effective_startup_behavior(&self) -> StartupBehavior {
+        if let Some(behavior) = self.startup_behavior {
+            return behavior;
+        }
+        if self.restore_folder == Some(false) {
+            return StartupBehavior::NewFile;
+        }
+        StartupBehavior::RestoreFilesAndFolders
+    }
 
     /// 读取用户级配置，返回配置和读取过程中发现的问题（可能有多条）。
     ///
@@ -560,34 +592,75 @@ impl Config {
         ("experimental", Self::EXPERIMENTAL),
     ];
 
-    const FILES: &[Field<Self>] = &[Field {
-        key: "exclude",
-        read: |config, value, name, problems| {
-            let Some(items) = value.as_array() else {
-                problems.push(t!("config-not-array", name = name));
-                return;
-            };
-            for item in items {
-                if let Some(pattern) = item.as_str() {
-                    config.files_exclude.push(pattern.to_owned());
-                } else {
-                    problems.push(t!("config-item-not-string", name = name));
+    const FILES: &[Field<Self>] = &[
+        Field {
+            key: "exclude",
+            read: |config, value, name, problems| {
+                let Some(items) = value.as_array() else {
+                    problems.push(t!("config-not-array", name = name));
+                    return;
+                };
+                for item in items {
+                    if let Some(pattern) = item.as_str() {
+                        config.files_exclude.push(pattern.to_owned());
+                    } else {
+                        problems.push(t!("config-item-not-string", name = name));
+                    }
                 }
-            }
+            },
+            write: |config| {
+                (!config.files_exclude.is_empty()).then(|| {
+                    Json::Array(
+                        config
+                            .files_exclude
+                            .iter()
+                            .cloned()
+                            .map(Json::String)
+                            .collect(),
+                    )
+                })
+            },
         },
-        write: |config| {
-            (!config.files_exclude.is_empty()).then(|| {
-                Json::Array(
-                    config
-                        .files_exclude
-                        .iter()
-                        .cloned()
-                        .map(Json::String)
-                        .collect(),
-                )
-            })
+        bool_field!("rememberRecent", remember_recent_files),
+        Field {
+            key: "visibility",
+            read: |config, value, name, problems| {
+                config.files_visibility = match value.as_str() {
+                    Some("all") => Some(FileTreeVisibility::All),
+                    Some("supported") => Some(FileTreeVisibility::SupportedOnly),
+                    Some("custom") => Some(FileTreeVisibility::Custom),
+                    _ => {
+                        problems.push(t!("config-files-visibility-invalid", name = name));
+                        None
+                    }
+                };
+            },
+            write: |config| {
+                config
+                    .files_visibility
+                    .map(|v| Json::String(v.name().into()))
+            },
         },
-    }];
+        Field {
+            key: "eol",
+            read: |config, value, name, problems| {
+                config.default_line_ending = match value.as_str() {
+                    Some("lf") => Some(DefaultEol::Lf),
+                    Some("crlf") => Some(DefaultEol::CrLf),
+                    _ => {
+                        problems.push(t!("config-eol-invalid", name = name));
+                        None
+                    }
+                };
+            },
+            write: |config| {
+                config
+                    .default_line_ending
+                    .map(|eol| Json::String(eol.name().into()))
+            },
+        },
+        bool_field!("insertFinalNewline", insert_final_newline),
+    ];
 
     /// 顶层的单值设置，写在各节之后。
     const TOP_LEVEL: &[Field<Self>] = &[
@@ -685,6 +758,28 @@ impl Config {
         bool_field!("hotExit", hot_exit),
         bool_field!("confirmClose", confirm_close),
         bool_field!("restoreFolder", restore_folder),
+        Field {
+            key: "startupBehavior",
+            read: |config, value, name, problems| {
+                config.startup_behavior = match value.as_str() {
+                    Some("new-file") => Some(StartupBehavior::NewFile),
+                    Some("restore-folders") => Some(StartupBehavior::RestoreFolders),
+                    Some("restore-files-and-folders") => {
+                        Some(StartupBehavior::RestoreFilesAndFolders)
+                    }
+                    _ => {
+                        problems.push(t!("config-startup-behavior-invalid", name = name));
+                        None
+                    }
+                };
+            },
+            write: |config| {
+                config
+                    .startup_behavior
+                    .map(|behavior| Json::String(behavior.name().into()))
+            },
+        },
+        string_field!("defaultFileLocation", default_file_location),
         bool_field!("openFolderInNewWindow", open_folder_in_new_window),
         Field {
             key: "dropFolder",
@@ -878,14 +973,36 @@ impl Config {
         },
         bool_field!("remoteImages", markdown_remote_images),
         bool_field!("lineNumbers", markdown_line_numbers),
+        bool_field!("codeLineNumbers", markdown_code_line_numbers),
         bool_field!("shortcuts", markdown_shortcuts),
         bool_field!("focusMode", markdown_focus),
         bool_field!("wideMode", markdown_wide_mode),
         bool_field!("typewriterMode", markdown_typewriter),
         bool_field!("preserveLineBreaks", markdown_preserve_line_breaks),
         bool_field!("selectionToolbar", markdown_selection_toolbar),
+        bool_field!("autoPair", markdown_auto_pair),
+        bool_field!("tabEscape", markdown_tab_escape),
         string_field!("imageFolder", markdown_image_folder),
         string_field!("imageName", markdown_image_name),
+        Field {
+            key: "dropFileAction",
+            read: |config, value, name, problems| {
+                config.markdown_drop_file_action = match value.as_str() {
+                    Some("open") => Some(DropFileAction::Open),
+                    Some("insertLink") => Some(DropFileAction::InsertLink),
+                    Some("ask") => Some(DropFileAction::Ask),
+                    _ => {
+                        problems.push(t!("config-drop-file-action-invalid", name = name));
+                        None
+                    }
+                };
+            },
+            write: |config| {
+                config
+                    .markdown_drop_file_action
+                    .map(|choice| Json::String(choice.name().into()))
+            },
+        },
         Field {
             key: "textWidth",
             read: |config, value, name, problems| {
@@ -1107,6 +1224,25 @@ impl Config {
     const PROJECT_MARKDOWN: &[Field<Self>] = &[
         string_field!("imageFolder", markdown_image_folder),
         string_field!("imageName", markdown_image_name),
+        Field {
+            key: "dropFileAction",
+            read: |config, value, name, problems| {
+                config.markdown_drop_file_action = match value.as_str() {
+                    Some("open") => Some(DropFileAction::Open),
+                    Some("insertLink") => Some(DropFileAction::InsertLink),
+                    Some("ask") => Some(DropFileAction::Ask),
+                    _ => {
+                        problems.push(t!("config-drop-file-action-invalid", name = name));
+                        None
+                    }
+                };
+            },
+            write: |config| {
+                config
+                    .markdown_drop_file_action
+                    .map(|choice| Json::String(choice.name().into()))
+            },
+        },
     ];
 
     /// `import` 一节：导入默认策略。

@@ -148,6 +148,48 @@ opt-level = "s"
 [profile.release.package.plinth-app]
 opt-level = "s"
 
+# Cargo 的 `package."*"` 仅覆盖外部依赖，不覆盖 workspace 内部 crate；把非热点的内部
+# crate 同样按体积优化（`plinth`、`plinth-render`、`plinth-core`、`plinth-syntax`、`plinth-editor`
+# 仍保持 `opt-level = 2`）。
+[profile.release.package.plinth-backend]
+opt-level = "s"
+
+[profile.release.package.plinth-config]
+opt-level = "s"
+
+[profile.release.package.plinth-cpui]
+opt-level = "s"
+
+[profile.release.package.plinth-emoji]
+opt-level = "s"
+
+[profile.release.package.plinth-ext]
+opt-level = "s"
+
+[profile.release.package.plinth-i18n]
+opt-level = "s"
+
+[profile.release.package.plinth-markdown]
+opt-level = "s"
+
+[profile.release.package.plinth-preview]
+opt-level = "s"
+
+[profile.release.package.plinth-pty]
+opt-level = "s"
+
+[profile.release.package.plinth-richtext]
+opt-level = "s"
+
+[profile.release.package.plinth-theme]
+opt-level = "s"
+
+[profile.release.package.plinth-typeset]
+opt-level = "s"
+
+[profile.release.package.plinth-version]
+opt-level = "s"
+
 # 文件内查找、全局搜索：按体积优化时纯文字查找慢约 7%。
 [profile.release.package.memchr]
 opt-level = 2

@@ -387,6 +387,18 @@ impl App {
             self.panels.sidebar.visible = false;
             self.panels.sidebar.motion = None;
         }
+        if self.editor.workspace.is_none()
+            && !self.is_start_home()
+            && !self.panels.sidebar.quick_open_outline
+            && let Some(open) = self.state.draft_sidebar_open
+        {
+            self.panels.sidebar.visible = open;
+            self.panels.sidebar.motion = None;
+            if open && self.state.sidebar_outline && self.outline_view_available() {
+                self.restore_sidebar_view();
+            }
+            return;
+        }
         if !self.is_start_home() && self.state.sidebar_outline && self.outline_view_available() {
             self.restore_sidebar_view();
             if self.editor.workspace.is_none() && self.active_is_markdown() {
@@ -569,6 +581,10 @@ impl App {
             return;
         }
         self.set_sidebar(!self.panels.sidebar.visible);
+        if self.editor.workspace.is_none() {
+            let visible = self.panels.sidebar.visible;
+            self.update_state(|state| state.draft_sidebar_open = Some(visible));
+        }
         self.focus = match (self.panels.sidebar.visible, self.panels.sidebar.view) {
             (true, SidebarView::Files) if self.editor.workspace.is_some() => Focus::Tree,
             (true, SidebarView::Files) => Focus::Editor,
@@ -1225,6 +1241,8 @@ pub struct TreeState {
     pub(crate) typed: Option<(String, web_time::Instant)>,
     /// 目录展开、收起的动画。
     pub(crate) motion: Option<TreeMotion>,
+    /// 悬停单图标淡换、同目录拖拽让位弹簧与浮卡回归动画。
+    pub(crate) fx: crate::app::workspace::tree_drag::TreeFx,
     /// 在文件树中按住的项；拖动该项可移动到其他目录。
     pub(crate) drag: Option<crate::app::workspace::tree_drag::TreeDrag>,
     /// 正在后台重读的、文件树中被其他程序修改的目录。
@@ -1248,6 +1266,7 @@ impl Default for TreeState {
             labels: Default::default(),
             typed: None,
             motion: None,
+            fx: Default::default(),
             drag: None,
             scans: Default::default(),
             copies: Default::default(),

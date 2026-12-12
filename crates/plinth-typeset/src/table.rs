@@ -22,7 +22,7 @@ impl Cx<'_, '_> {
         // 表格的字号比正文小一级（正文 16 时为 14），表格内信息密度更高；内边距和行高随之缩放。
         let base = (self.base * self.style.table_scale).round();
         let first_item = out.items.len();
-        let (pad_x, pad_y) = ((base * 0.8125).round(), (base * 0.5).round());
+        let (pad_x, pad_y) = (self.base.round(), (base * 0.5).round());
         let cols = rows
             .iter()
             .map(Vec::len)

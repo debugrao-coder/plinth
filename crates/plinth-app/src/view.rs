@@ -62,7 +62,8 @@ use editor::draw_editor;
 pub(crate) use editor::{LineTokens, MinimapRows, RulerCache};
 use fields::*;
 use overlays::{
-    draw_conflict, draw_goto, draw_live_notice, draw_notice_ghost, draw_picker, draw_search,
+    draw_conflict, draw_deleted, draw_goto, draw_live_notice, draw_notice_ghost, draw_picker,
+    draw_search,
 };
 use status::draw_status;
 use workspace::sidebar::{
@@ -230,6 +231,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     app.begin_scrollbars();
 
+    app.track_tree_motion();
     // 悬停滑出的侧栏浮在窗格之上：等窗格画完再画，否则会被从 x=0 起铺的编辑区盖住。
     let overlay_sidebar = !app.sidebar_open() && layout.sidebar.right() > 0.0;
     if layout.sidebar.right() > 0.0 && !overlay_sidebar {
@@ -318,6 +320,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     app.hits.conflict_card = draw_conflict(app, frame);
+    app.hits.deleted_card = draw_deleted(app, frame);
     if !app.settings.open {
         draw_notices(app, frame);
     }
@@ -325,6 +328,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     suggest::draw_suggest(app, frame);
     draw_tree_drag(app, frame);
     draw_tab_drag(app, frame);
+    workspace::library::draw_card_drag(app, frame);
 
     // 新建工作树对话框覆盖整个窗口，打开时同样不绘制悬停提示。
     app.track_card(Card::Dialog, dialog_open);
@@ -532,7 +536,7 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
             };
             area
         }
-        Some(DropZone::EmbedImage) => l.editor,
+        Some(DropZone::EmbedImage | DropZone::InsertLink) => l.editor,
         Some(DropZone::Open(None)) => Rect::new(
             l.top_bar.x,
             l.top_bar.y,
@@ -563,20 +567,71 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
 /// 从中间截短；该上限取自调参：常见的文件名在 240 逻辑像素内可以完整显示，更长的名称已难以
 /// 辨认。卡片宽度按图标与内边距（逻辑像素）算出。
 fn draw_tree_drag(app: &App, frame: &mut Frame<'_>) {
-    let Some(drag) = app.tree_dragging() else {
-        return;
-    };
-    let name = match drag.paths.len() {
-        1 => ellipsize(frame, &drag.name, app.fonts.ui, 240.0),
-        n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
-    };
-    let (card, icon_x, cy) = draw_drag_card(app, frame, name);
     let p = &app.palette;
-    if drag.kind == EntryKind::Dir {
-        icons::folder(frame, (icon_x, (cy - 6.0).round()), false, p.folder, card);
-    } else {
-        draw_file_icon(frame, p, (icon_x + 1.5, cy), &drag.name, card);
+    if let Some(drag) = app.tree_dragging() {
+        let single_lifted = app.notebook_sidebar()
+            && drag.paths.len() == 1
+            && !app.pointer.modifiers.alt_key()
+            && drag.start_row.is_some();
+        if single_lifted {
+            let row_w = (drag.start_row.map_or(app.layout.tree.w, |r| r.w) - 16.0).max(60.0);
+            let row_h = (app.tree_row_height() - 2.0).max(20.0);
+            let card = Rect::new(drag.card_pos.p[0], drag.card_pos.p[1], row_w, row_h);
+            draw_lifted_tree_row(app, frame, card, &drag.name, drag.kind);
+            return;
+        }
+        let name = match drag.paths.len() {
+            1 => ellipsize(frame, &drag.name, app.fonts.ui, 240.0),
+            n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
+        };
+        let (card, icon_x, cy) = draw_drag_card(app, frame, name);
+        if drag.kind == EntryKind::Dir {
+            icons::folder(frame, (icon_x, (cy - 6.0).round()), false, p.folder, card);
+        } else {
+            draw_file_icon(frame, p, (icon_x + 1.5, cy), &drag.name, card);
+        }
+        return;
     }
+
+    if let Some(ret) = &app.panels.tree.fx.returning {
+        let [x, y, w, h] = ret.rect.p;
+        let card = Rect::new(x, y, w, h);
+        draw_lifted_tree_row(app, frame, card, &ret.name, ret.kind);
+    }
+}
+
+fn draw_lifted_tree_row(app: &App, frame: &mut Frame<'_>, card: Rect, name: &str, kind: EntryKind) {
+    let p = &app.palette;
+    let covered = frame.covered(card, RADIUS_ROW);
+    frame.shadow(card, RADIUS_ROW, 10.0, 3.0, p.shadow, Some(covered));
+    frame.rounded(card, p.popup_bg, RADIUS_ROW);
+    let outline = icons::rounded_outline(
+        card.x + 0.5,
+        card.y + 0.5,
+        card.w - 1.0,
+        card.h - 1.0,
+        RADIUS_ROW,
+    );
+    frame.stroke(&outline, 1.0, p.chrome_border(), card);
+    let cy = icon_center_y(app, card, app.fonts.ui);
+    let icon_x = card.x + 10.0;
+    if kind == EntryKind::Dir {
+        icons::folder(frame, (icon_x, (cy - 6.0).round()), false, p.folder, card);
+    } else if plinth_preview::markdown::is_markdown(std::path::Path::new(name)) {
+        icons::file(
+            frame,
+            (icon_x + 1.5, cy - 7.5),
+            icons::FileGlyph::Markdown,
+            p.text_dim,
+            card,
+        );
+    } else {
+        draw_file_icon(frame, p, (icon_x + 1.5, cy), name, card);
+    }
+    let text_x = icon_x + 22.0;
+    let text_w = (card.right() - 8.0 - text_x).max(0.0);
+    let label = ellipsize(frame, name, app.fonts.ui, text_w);
+    ui_text(frame, app, text_x, card, &label, p.text, card);
 }
 
 /// 绘制拖出标签栏的标签跟随鼠标的小卡片，样式同拖动文件树条目时的卡片。

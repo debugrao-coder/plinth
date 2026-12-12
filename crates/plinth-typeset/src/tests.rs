@@ -1387,3 +1387,83 @@ fn yaml_frontmatter_does_not_panic_across_font_sizes_and_widths() {
         }
     }
 }
+
+#[test]
+fn default_block_margins_align_to_three_rails() {
+    let source = concat!(
+        "# H\n\n",
+        "P\n\n",
+        "- bullet\n",
+        "- [x] task\n\n",
+        "1. ordered\n\n",
+        "> quote\n\n",
+        "> [!NOTE]\n> callout\n\n",
+        "| A | B |\n| - | - |\n| 1 | 2 |\n\n",
+        "```\ncode\n```\n",
+    );
+    let blocks = lay(source, 500.0);
+    let first_text_x = |idx: usize, needle: &str| {
+        blocks[idx]
+            .0
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Text { x, text, .. } if text.as_ref().contains(needle) => Some(*x),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing {needle:?} in block {idx}"))
+    };
+
+    // Rail 0: heading and paragraph sit at x = 0.
+    assert!((first_text_x(0, "H") - 0.0).abs() < 0.5);
+    assert!((first_text_x(1, "P") - 0.0).abs() < 0.5);
+
+    // Rail 1 (containers): Quote, Callout, Table, and Code inner text all start at 16.0.
+    for (idx, needle) in [(4, "quote"), (5, "callout"), (6, "A"), (7, "code")] {
+        let x = first_text_x(idx, needle);
+        assert!(
+            (x - 16.0).abs() < 0.5,
+            "expected container text {needle:?} at x=16.0, got {x}"
+        );
+    }
+
+    // Rail 1 (prefixed lists): bullet, task, and ordered item texts all align at 24.0.
+    for (idx, needle) in [(2, "bullet"), (2, "task"), (3, "ordered")] {
+        let x = first_text_x(idx, needle);
+        assert!(
+            (x - 24.0).abs() < 0.5,
+            "expected list text {needle:?} at x=24.0, got {x}"
+        );
+    }
+
+    // Bullet dot center and task checkbox center align visually on Rail 0.
+    let dot_cx = blocks[2]
+        .0
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Fill { rect, .. } => Some(rect.x + rect.w * 0.5),
+            _ => None,
+        })
+        .expect("bullet dot missing");
+    let check_cx = blocks[2]
+        .0
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Check { rect, .. } => Some(rect.x + rect.w * 0.5),
+            _ => None,
+        })
+        .expect("task checkbox missing");
+    assert!(
+        (dot_cx - check_cx).abs() < 1.5,
+        "bullet center ({dot_cx}) and checkbox center ({check_cx}) should align"
+    );
+
+    let s = &plinth_theme::TypesetStyle::BUILTIN;
+    let m = |b| themed_margins(b, 16.0, PARAGRAPH_GAP, false, s);
+    let bs = &plinth_markdown::parse(source).blocks;
+    assert!(bs[1..].iter().all(|b| m(b) == (0.0, 8.0)));
+    assert_eq!(m(&bs[0]), (20.0, 8.0));
+    assert_eq!(m(&Block::Rule(None)), (10.0, 10.0));
+}

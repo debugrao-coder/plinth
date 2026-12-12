@@ -2,4 +2,4 @@
 
 pub(crate) mod registry;
 
-pub(crate) use registry::ExtensionRegistry;
+pub(crate) use registry::{ExtensionRegistry, Tier};

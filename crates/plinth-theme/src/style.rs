@@ -287,7 +287,7 @@ impl TypesetStyle {
         font_size: None,
         line_height: 1.5,
         letter_spacing: 0.0,
-        paragraph_gap: 1.0,
+        paragraph_gap: 0.5,
         content_width: None,
         headings: [
             heading(2.0, HeadingRule::None),

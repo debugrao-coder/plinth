@@ -13,7 +13,7 @@ use plinth_render::Rect;
 
 use super::block::{
     CodeBoxPatch, CodeLineSpan, ListPatch, PatchIndex, TablePatch, fenced_body, first_block_source,
-    list_item_content_hash, table_row_content_hash, table_row_images,
+    list_item_content_hash, raw_shows_list_marker, table_row_content_hash, table_row_images,
 };
 use super::{
     Cx, Env, Item, LIST_GAP, LaidBlock, Out, Para, Raw, RawKind, blanks, is_fence, rounded_frame,
@@ -395,7 +395,7 @@ impl Cx<'_, '_> {
         }
 
         let base = self.base;
-        let indent = base * self.style.list_indent.unwrap_or(2.0);
+        let indent = base * self.style.list_indent.unwrap_or(1.5);
         let marker_color = self.colors.elements.list_marker.unwrap_or(env.color);
         let content_x = indent;
         let room = (width - indent).max(1.0);
@@ -431,9 +431,8 @@ impl Cx<'_, '_> {
         {
             return false;
         }
-        let raw_shows_marker = item.task.is_none()
-            && first_block_source(&item.blocks)
-                .is_some_and(|body_start| raw.leaf.start < body_start);
+        let raw_shows_marker =
+            item.task.is_none() && raw_shows_list_marker(raw, &item.blocks, start.is_some());
         let baseline = flow.marker_baseline();
         match (item.task, start) {
             _ if item.bare || raw_shows_marker => {}
@@ -442,7 +441,7 @@ impl Cx<'_, '_> {
                 let line_mid = baseline.map_or(item_top + base * 0.75, |b| b - base * 0.35);
                 item_out.items.push(Item::Check {
                     rect: Rect::new(
-                        content_x - size - base * 0.45,
+                        content_x - size - base * 0.55,
                         line_mid - size / 2.0,
                         size,
                         size,

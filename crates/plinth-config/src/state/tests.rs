@@ -79,6 +79,7 @@ fn sample() -> State {
         note_property_schema: BTreeMap::from([("/b".into(), Json::Object(BTreeMap::new()))]),
         notebook_workspaces: Vec::new(),
         pinned_folders: vec![std::env::temp_dir().join("项目")],
+        folderless_session: None,
         sessions: vec![
             Session {
                 folder: PathBuf::from("/a/项目"),
@@ -113,6 +114,11 @@ fn sample() -> State {
                 encodings: vec![(PathBuf::from("/a/项目/main.rs"), "GB18030".into())],
                 text_scrolls: Vec::new(),
                 sidebar_hidden: true,
+                manual_sort: true,
+                manual_orders: vec![(
+                    PathBuf::from("/a/项目"),
+                    vec!["lib.rs".into(), "main.rs".into()],
+                )],
                 window: Some(WindowFrame {
                     position: Some((0.0, 25.0)),
                     width: 1440.0,
@@ -157,6 +163,8 @@ fn sample() -> State {
                 text_scrolls: Vec::new(),
                 readonly_all: false,
                 sidebar_hidden: false,
+                manual_sort: false,
+                manual_orders: Vec::new(),
                 window: None,
                 panes: None,
             },
@@ -175,6 +183,7 @@ fn sample() -> State {
         pdf_thumbnails_hidden: true,
         markdown_toc_pinned: true,
         sidebar_outline: true,
+        draft_sidebar_open: Some(false),
         stay_outside_applications: true,
         panel_width: Some(360.0),
         preview_modes: [
@@ -207,6 +216,12 @@ fn round_trips_through_json() {
     let before = State::parse(r#"{"setupPending": true, "version": "0.1.626"}"#);
     assert_eq!(before.version.as_deref(), Some("0.1.626"));
     assert!(!before.to_json().contains("setupPending"));
+    let false_draft = State::parse(r#"{"draftSidebarOpen": false}"#);
+    assert_eq!(false_draft.draft_sidebar_open, Some(false));
+    assert!(false_draft.to_json().contains("draftSidebarOpen"));
+    let true_draft = State::parse(r#"{"draftSidebarOpen": true}"#);
+    assert_eq!(true_draft.draft_sidebar_open, Some(true));
+    assert_eq!(State::default().draft_sidebar_open, None);
 }
 
 #[test]
@@ -409,6 +424,8 @@ fn sessions_are_kept_per_folder() {
         text_scrolls: Vec::new(),
         readonly_all: false,
         sidebar_hidden: false,
+        manual_sort: false,
+        manual_orders: Vec::new(),
         window: None,
         panes: None,
     });
@@ -578,4 +595,53 @@ fn recorded_workspace_for_picks_deepest_existing_workspace() {
     assert_eq!(state.recorded_workspace_for(&parent_ws), None);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn manual_sort_and_orders_roundtrip_and_default_when_missing() {
+    let mut state = State::default();
+    let dir = PathBuf::from("/notes/vault");
+    let sub = dir.join("Recipes");
+    state.set_session(Session {
+        folder: dir.clone(),
+        manual_sort: true,
+        manual_orders: vec![
+            (dir.clone(), vec!["薄荷.md".into(), "Recipes".into()]),
+            (sub.clone(), vec!["茶.md".into(), "咖啡.md".into()]),
+        ],
+        ..Session::default()
+    });
+    let parsed = State::parse(&state.to_json());
+    let session = parsed.session_for(&dir).unwrap();
+    assert!(session.manual_sort);
+    assert_eq!(
+        session.manual_orders,
+        vec![
+            (dir, vec!["薄荷.md".into(), "Recipes".into()]),
+            (sub, vec!["茶.md".into(), "咖啡.md".into()]),
+        ]
+    );
+
+    let legacy = State::parse(r#"{"sessions":[{"folder":"/legacy","tabs":[]}]}"#);
+    let legacy_session = legacy.session_for(Path::new("/legacy")).unwrap();
+    assert!(!legacy_session.manual_sort);
+    assert!(legacy_session.manual_orders.is_empty());
+}
+
+#[test]
+fn folderless_session_roundtrips_through_state_json() {
+    let mut state = State::default();
+    let note = PathBuf::from("/tmp/standalone/note.md");
+    state.folderless_session = Some(Session {
+        tabs: vec![Tab::File(note.clone())],
+        active: Some(0),
+        sidebar_hidden: true,
+        ..Session::default()
+    });
+    let parsed = State::parse(&state.to_json());
+    let session = parsed.folderless_session.as_ref().unwrap();
+    assert!(session.folder.as_os_str().is_empty());
+    assert_eq!(session.tabs, [Tab::File(note)]);
+    assert_eq!(session.active, Some(0));
+    assert!(session.sidebar_hidden);
 }
