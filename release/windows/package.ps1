@@ -14,7 +14,7 @@ $bundle = "$release/bundle"
 $stage = "$bundle/stage"
 $stem = "Plinth-$version-windows-x64"
 New-Item -ItemType Directory -Force $stage | Out-Null
-foreach ($name in @('plinth.exe', 'plinth-pty.exe', 'conpty.dll', 'OpenConsole.exe')) {
+foreach ($name in @('plinth.exe')) {
     if (-not (Test-Path "$release/$name")) { throw "missing $name" }
     Copy-Item "$release/$name" "$stage/$name" -Force
 }
@@ -36,7 +36,7 @@ if ($Phase -eq 'portable') {
     New-Item -ItemType Directory -Force "$stage/data" | Out-Null
     Copy-Item "$PSScriptRoot/portable-data-readme.txt" "$stage/data/README.txt" -Force
     # Enumerate the files: installer markers never enter a portable archive.
-    Compress-Archive -Path "$stage/plinth.exe", "$stage/plinth-pty.exe", "$stage/conpty.dll", "$stage/OpenConsole.exe", "$stage/bin", "$stage/data", "$stage/LICENSE", "$stage/NOTICE", "$stage/plinth.ico" -DestinationPath "$portable/$stem-portable.zip" -Force
+    Compress-Archive -Path "$stage/plinth.exe", "$stage/bin", "$stage/data", "$stage/LICENSE", "$stage/NOTICE", "$stage/plinth.ico" -DestinationPath "$portable/$stem-portable.zip" -Force
     return
 }
 

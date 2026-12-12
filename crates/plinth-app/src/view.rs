@@ -62,7 +62,8 @@ use editor::draw_editor;
 pub(crate) use editor::{LineTokens, MinimapRows, RulerCache};
 use fields::*;
 use overlays::{
-    draw_conflict, draw_goto, draw_live_notice, draw_notice_ghost, draw_picker, draw_search,
+    draw_conflict, draw_deleted, draw_goto, draw_live_notice, draw_notice_ghost, draw_picker,
+    draw_search,
 };
 use status::draw_status;
 use workspace::sidebar::{
@@ -114,45 +115,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, _front: bool) {
         editor::PaneView::Diff(index) => diff::draw_diff(app, frame, index),
     }
     editor::draw_split(app, frame);
-    if app.panes.card.is_some() {
-        draw_pane_top_border(app, frame);
-    }
     preview::markdown::draw_diagram_view(app, frame);
-}
-
-/// 绘制单个窗格编辑区上沿的极淡 `1 px` 轮廓线，绕开该窗格当前活页标签的底部外翻反圆角接缝。
-fn draw_pane_top_border(app: &App, frame: &mut Frame<'_>) {
-    let l = &app.layout;
-    let border = app.palette.chrome_border();
-    let top_start = l.editor.x;
-    let top_y = (l.editor.y - 1.0).max(0.0);
-    let active_tab = app
-        .editor
-        .active
-        .and_then(|i| app.hits.tabs.iter().find(|h| h.index == i))
-        .map(|h| h.tab);
-    if let Some(tab) = active_tab {
-        let r = 7.0_f32.min(tab.h * 0.5).min(tab.w * 0.5);
-        let gap_left = (tab.x - r).clamp(top_start, l.editor.right());
-        let gap_right = (tab.right() + r).clamp(top_start, l.editor.right());
-        if gap_left > top_start {
-            frame.rect(
-                Rect::new(top_start, top_y, gap_left - top_start, 1.0),
-                border,
-            );
-        }
-        if l.editor.right() > gap_right {
-            frame.rect(
-                Rect::new(gap_right, top_y, l.editor.right() - gap_right, 1.0),
-                border,
-            );
-        }
-    } else if l.editor.right() > top_start {
-        frame.rect(
-            Rect::new(top_start, top_y, l.editor.right() - top_start, 1.0),
-            border,
-        );
-    }
 }
 
 /// 绘制窗格之间的分隔线；悬停或拖动时用强调色突出。
@@ -268,6 +231,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     app.begin_scrollbars();
 
+    app.track_tree_motion();
     // 悬停滑出的侧栏浮在窗格之上：等窗格画完再画，否则会被从 x=0 起铺的编辑区盖住。
     let overlay_sidebar = !app.sidebar_open() && layout.sidebar.right() > 0.0;
     if layout.sidebar.right() > 0.0 && !overlay_sidebar {
@@ -282,13 +246,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.track_library_motion();
     app.draw_panes(|app, front| draw_pane(app, frame, front));
     draw_pane_dividers(app, frame);
-    if overlay_sidebar {
-        draw_sidebar_overlay_shadow(app, frame);
-        // 浮层自带底色：整块侧栏底色只在 `frame.base()` 里铺过一次，随后被从 x=0 起铺的顶栏和
-        // 编辑区底色盖掉。这里不补，文件树的文字就直接画在正文像素上。
-        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
-        draw_sidebar(app, frame);
-    }
     draw_terminal_button(app, frame);
     draw_settings_button(app, frame);
     draw_tab_drop(app, frame);
@@ -298,7 +255,17 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         round_editor_corners(app, frame);
     }
     terminal::draw_terminal(app, frame);
-    // 主菜单按钮、侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
+    draw_status(app, frame);
+    draw_island_corners(app, frame, !covered);
+    // 与 Winc 一致：先修整编辑区圆角，再画浮层侧栏，避免后续描边压到侧栏。
+    if overlay_sidebar {
+        draw_sidebar_overlay_shadow(app, frame);
+        // 滑出的侧栏盖住整块，含顶栏那条：标签被压在下面，侧栏头部完整可见。
+        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
+        draw_sidebar(app, frame);
+    }
+    // 主菜单按钮、侧栏开关和窗口按钮画在终端与浮层侧栏之上：面板在右边、最大化且侧栏收起时
+    // 伸到它们下面，滑出的侧栏也不能盖住它们。
     let menu_open = app.overlays.menu_button == Some(crate::app::MenuButton::AppMenu);
     if !app.sidebar_open() && app.focus_chrome_dimmed() && !menu_open {
         frame.with_opacity(0.18, |frame| {
@@ -310,8 +277,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         draw_sidebar_button(app, frame);
     }
     draw_window_controls(app, frame);
-    draw_status(app, frame);
-    draw_island_corners(app, frame, !covered);
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);
@@ -355,6 +320,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     app.hits.conflict_card = draw_conflict(app, frame);
+    app.hits.deleted_card = draw_deleted(app, frame);
     if !app.settings.open {
         draw_notices(app, frame);
     }
@@ -362,6 +328,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     suggest::draw_suggest(app, frame);
     draw_tree_drag(app, frame);
     draw_tab_drag(app, frame);
+    workspace::library::draw_card_drag(app, frame);
 
     // 新建工作树对话框覆盖整个窗口，打开时同样不绘制悬停提示。
     app.track_card(Card::Dialog, dialog_open);
@@ -446,7 +413,7 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool) {
     }
 }
 
-/// 修整贴边编辑区纸面的左上圆角并绘制外沿极淡 `1 px` 轮廓线（绕开当前活页标签接缝）。
+/// 修整贴边编辑区纸面的左上圆角及外沿，不在顶栏与编辑区之间绘制分隔线。
 fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let border = app.palette.chrome_border();
@@ -513,31 +480,6 @@ fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
             ),
         );
     }
-
-    let top_start = sheet.x + tl;
-    let top_y = (sheet.y - 1.0).max(0.0);
-    if let Some(tab) = active_tab {
-        let r = 7.0_f32.min(tab.h * 0.5).min(tab.w * 0.5);
-        let gap_left = (tab.x - r).clamp(top_start, sheet.right());
-        let gap_right = (tab.right() + r).clamp(top_start, sheet.right());
-        if gap_left > top_start {
-            frame.rect(
-                Rect::new(top_start, top_y, gap_left - top_start, 1.0),
-                border,
-            );
-        }
-        if sheet.right() > gap_right {
-            frame.rect(
-                Rect::new(gap_right, top_y, sheet.right() - gap_right, 1.0),
-                border,
-            );
-        }
-    } else if sheet.right() > top_start {
-        frame.rect(
-            Rect::new(top_start, top_y, sheet.right() - top_start, 1.0),
-            border,
-        );
-    }
 }
 
 /// 按指定四角半径 `[tl, tr, br, bl]` 用 `bg` 修整矩形 `rect` 的圆角。
@@ -594,7 +536,7 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
             };
             area
         }
-        Some(DropZone::EmbedImage) => l.editor,
+        Some(DropZone::EmbedImage | DropZone::InsertLink) => l.editor,
         Some(DropZone::Open(None)) => Rect::new(
             l.top_bar.x,
             l.top_bar.y,
@@ -625,20 +567,71 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
 /// 从中间截短；该上限取自调参：常见的文件名在 240 逻辑像素内可以完整显示，更长的名称已难以
 /// 辨认。卡片宽度按图标与内边距（逻辑像素）算出。
 fn draw_tree_drag(app: &App, frame: &mut Frame<'_>) {
-    let Some(drag) = app.tree_dragging() else {
-        return;
-    };
-    let name = match drag.paths.len() {
-        1 => ellipsize(frame, &drag.name, app.fonts.ui, 240.0),
-        n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
-    };
-    let (card, icon_x, cy) = draw_drag_card(app, frame, name);
     let p = &app.palette;
-    if drag.kind == EntryKind::Dir {
-        icons::folder(frame, (icon_x, (cy - 6.0).round()), false, p.folder, card);
-    } else {
-        draw_file_icon(frame, p, (icon_x + 1.5, cy), &drag.name, card);
+    if let Some(drag) = app.tree_dragging() {
+        let single_lifted = app.notebook_sidebar()
+            && drag.paths.len() == 1
+            && !app.pointer.modifiers.alt_key()
+            && drag.start_row.is_some();
+        if single_lifted {
+            let row_w = (drag.start_row.map_or(app.layout.tree.w, |r| r.w) - 16.0).max(60.0);
+            let row_h = (app.tree_row_height() - 2.0).max(20.0);
+            let card = Rect::new(drag.card_pos.p[0], drag.card_pos.p[1], row_w, row_h);
+            draw_lifted_tree_row(app, frame, card, &drag.name, drag.kind);
+            return;
+        }
+        let name = match drag.paths.len() {
+            1 => ellipsize(frame, &drag.name, app.fonts.ui, 240.0),
+            n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
+        };
+        let (card, icon_x, cy) = draw_drag_card(app, frame, name);
+        if drag.kind == EntryKind::Dir {
+            icons::folder(frame, (icon_x, (cy - 6.0).round()), false, p.folder, card);
+        } else {
+            draw_file_icon(frame, p, (icon_x + 1.5, cy), &drag.name, card);
+        }
+        return;
     }
+
+    if let Some(ret) = &app.panels.tree.fx.returning {
+        let [x, y, w, h] = ret.rect.p;
+        let card = Rect::new(x, y, w, h);
+        draw_lifted_tree_row(app, frame, card, &ret.name, ret.kind);
+    }
+}
+
+fn draw_lifted_tree_row(app: &App, frame: &mut Frame<'_>, card: Rect, name: &str, kind: EntryKind) {
+    let p = &app.palette;
+    let covered = frame.covered(card, RADIUS_ROW);
+    frame.shadow(card, RADIUS_ROW, 10.0, 3.0, p.shadow, Some(covered));
+    frame.rounded(card, p.popup_bg, RADIUS_ROW);
+    let outline = icons::rounded_outline(
+        card.x + 0.5,
+        card.y + 0.5,
+        card.w - 1.0,
+        card.h - 1.0,
+        RADIUS_ROW,
+    );
+    frame.stroke(&outline, 1.0, p.chrome_border(), card);
+    let cy = icon_center_y(app, card, app.fonts.ui);
+    let icon_x = card.x + 10.0;
+    if kind == EntryKind::Dir {
+        icons::folder(frame, (icon_x, (cy - 6.0).round()), false, p.folder, card);
+    } else if plinth_preview::markdown::is_markdown(std::path::Path::new(name)) {
+        icons::file(
+            frame,
+            (icon_x + 1.5, cy - 7.5),
+            icons::FileGlyph::Markdown,
+            p.text_dim,
+            card,
+        );
+    } else {
+        draw_file_icon(frame, p, (icon_x + 1.5, cy), name, card);
+    }
+    let text_x = icon_x + 22.0;
+    let text_w = (card.right() - 8.0 - text_x).max(0.0);
+    let label = ellipsize(frame, name, app.fonts.ui, text_w);
+    ui_text(frame, app, text_x, card, &label, p.text, card);
 }
 
 /// 绘制拖出标签栏的标签跟随鼠标的小卡片，样式同拖动文件树条目时的卡片。

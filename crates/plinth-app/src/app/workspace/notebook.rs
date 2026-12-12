@@ -73,11 +73,17 @@ impl App {
 
     pub(crate) fn place_notebook_sidebar(&mut self) {
         let notebook = self.notebook_sidebar();
+        let (supported_only, excludes) = {
+            let (s, e) = self.effective_file_filters();
+            (s, e.to_vec())
+        };
         if let Some(ws) = &mut self.editor.workspace {
             ws.set_hide_dot_entries(notebook && !self.panels.sidebar.show_hidden_files);
             ws.set_reverse_name_order(notebook && self.panels.sidebar.reverse_name_order);
             ws.set_sort_by_modified(self.panels.sidebar.sort_by_modified);
-            ws.set_excludes(&self.config.files_exclude);
+            ws.set_manual_sort(notebook && self.panels.sidebar.manual_sort);
+            ws.set_supported_only(supported_only);
+            ws.set_excludes(&excludes);
         }
         self.panels.sidebar.navigation = Navigation::default();
         if !self.writing_workspace() {
@@ -491,7 +497,13 @@ impl App {
                 }
             }
             SidebarTarget::OpenFolder => self.pick(Pick::OpenFolder),
-            SidebarTarget::Recent(i) => self.run_start_action(StartAction::Recent(i)),
+            SidebarTarget::Recent(i) => {
+                if self.pointer.modifiers.alt_key() {
+                    self.open_recent_in_new_window(i);
+                } else {
+                    self.run_start_action(StartAction::Recent(i));
+                }
+            }
             SidebarTarget::MoreFolders => {
                 let button = self.panels.sidebar.navigation.more;
                 self.open_context_menu(MenuTarget::Project, menu_below(button));
@@ -513,6 +525,24 @@ impl App {
                 }
             }
         }
+    }
+
+    pub(crate) fn apply_manual_reorder(&mut self, dir: &Path, names: Vec<String>) {
+        self.panels
+            .sidebar
+            .manual_orders
+            .insert(dir.to_path_buf(), names.clone());
+        self.panels.sidebar.manual_sort = true;
+        self.panels.sidebar.sort_by_modified = false;
+        let notebook = self.notebook_sidebar();
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.set_dir_manual_order(dir.to_path_buf(), names.clone());
+            ws.set_manual_sort(notebook);
+        }
+        self.reorder_library_cards_in_place(dir, &names);
+        self.remember_session();
+        self.relayout();
+        self.request_redraw();
     }
 
     pub(super) fn note_edit_saved(&mut self, id: DocumentId, edited: bool) {

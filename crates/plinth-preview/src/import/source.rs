@@ -315,8 +315,11 @@ pub(crate) fn validate_entry_path(raw: &str) -> Option<String> {
 /// 自动推断 [`SourceTree`] 的来源类型。
 pub(crate) fn detect_source(tree: &SourceTree) -> ImportSource {
     if tree.single_file
-        && let Some((name, _)) = tree.files.iter().next()
+        && let Some((name, bytes)) = tree.files.iter().next()
     {
+        if is_docxml_entry(name, bytes) {
+            return ImportSource::Feishu;
+        }
         return match ext_lower(name).as_str() {
             "docx" | "docm" | "dotx" | "dotm" => ImportSource::Docx,
             "epub" => ImportSource::Epub,
@@ -327,12 +330,16 @@ pub(crate) fn detect_source(tree: &SourceTree) -> ImportSource {
 
     let mut has_notion_id = false;
     let mut has_feishu_marker = false;
+    let mut has_docxml = false;
     let mut has_docx = false;
     let mut has_md = false;
 
     for (path, bytes) in &tree.files {
         if path.split('/').any(segment_has_notion_id) {
             has_notion_id = true;
+        }
+        if is_docxml_entry(path, bytes) {
+            has_docxml = true;
         }
         let ext = ext_lower(path);
         if matches!(ext.as_str(), "docx" | "docm") {
@@ -352,7 +359,7 @@ pub(crate) fn detect_source(tree: &SourceTree) -> ImportSource {
 
     if has_notion_id {
         ImportSource::Notion
-    } else if has_feishu_marker || (has_docx && has_md) {
+    } else if has_feishu_marker || has_docxml || (has_docx && has_md) {
         ImportSource::Feishu
     } else if has_docx && !has_md {
         ImportSource::Docx
@@ -516,4 +523,8 @@ pub(crate) fn is_markdown_path(path: &str) -> bool {
 
 pub(crate) fn is_docx_path(path: &str) -> bool {
     matches!(ext_lower(path).as_str(), "docx" | "docm" | "dotx" | "dotm")
+}
+
+pub(crate) fn is_docxml_entry(path: &str, bytes: &[u8]) -> bool {
+    ext_lower(path) == "xml" && crate::docxml::is_docxml_bytes(bytes)
 }

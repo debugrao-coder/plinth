@@ -267,6 +267,8 @@ fn round_trips_through_json() {
         hot_exit: Some(false),
         confirm_close: Some(true),
         restore_folder: Some(false),
+        startup_behavior: Some(StartupBehavior::RestoreFolders),
+        default_file_location: Some("/tmp/notes".to_string()),
         open_folder_in_new_window: Some(true),
         sticky_scroll: Some(false),
         word_wrap: Some(true),
@@ -293,13 +295,17 @@ fn round_trips_through_json() {
         markdown_paragraph_spacing: Some(1.25),
         markdown_letter_spacing: Some(-0.02),
         markdown_line_numbers: Some(false),
+        markdown_code_line_numbers: Some(true),
         markdown_shortcuts: Some(false),
         markdown_focus: Some(true),
         markdown_typewriter: Some(true),
         markdown_preserve_line_breaks: Some(true),
         markdown_selection_toolbar: Some(false),
+        markdown_auto_pair: Some(false),
+        markdown_tab_escape: Some(false),
         markdown_image_folder: Some("${filename}.assets".to_string()),
         markdown_image_name: Some("${date}".to_string()),
+        markdown_drop_file_action: Some(DropFileAction::InsertLink),
         update_auto_check: Some(false),
         confirm_drag_and_drop: Some(false),
         compact_folders: Some(false),
@@ -331,6 +337,10 @@ fn round_trips_through_json() {
         format_on_save: Some(false),
         format_on_save_exclude: vec!["markdown".to_string(), "yaml".to_string()],
         files_exclude: vec!["**/generated".to_owned(), "*.trace".to_owned()],
+        remember_recent_files: Some(false),
+        files_visibility: Some(FileTreeVisibility::SupportedOnly),
+        default_line_ending: Some(DefaultEol::CrLf),
+        insert_final_newline: Some(true),
         format_commands: BTreeMap::from([(
             "python".to_string(),
             "sh -c 'ruff format - | cat'".to_string(),
@@ -700,4 +710,52 @@ fn project_markdown_image_folder_round_trips_and_preserves_other_keys() {
     assert_eq!(cleared.markdown_image_folder, None);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn startup_behavior_and_default_location_round_trip_and_fallback() {
+    let raw = r#"{
+        "editor": {
+            "startupBehavior": "new-file",
+            "defaultFileLocation": "/Users/demo/Notes"
+        }
+    }"#;
+    let (parsed, problems) = Config::parse(raw);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(parsed.startup_behavior, Some(StartupBehavior::NewFile));
+    assert_eq!(
+        parsed.effective_startup_behavior(),
+        StartupBehavior::NewFile
+    );
+    assert_eq!(
+        parsed.default_file_location.as_deref(),
+        Some("/Users/demo/Notes")
+    );
+    let (reparsed, problems) = Config::parse(&parsed.to_json());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(reparsed, parsed);
+
+    let (legacy_false, problems) = Config::parse(r#"{"editor": {"restoreFolder": false}}"#);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(
+        legacy_false.effective_startup_behavior(),
+        StartupBehavior::NewFile
+    );
+
+    let (override_legacy, problems) = Config::parse(
+        r#"{"editor": {"restoreFolder": false, "startupBehavior": "restore-folders"}}"#,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(
+        override_legacy.effective_startup_behavior(),
+        StartupBehavior::RestoreFolders
+    );
+
+    let (invalid, problems) = Config::parse(r#"{"editor": {"startupBehavior": "unknown"}}"#);
+    assert_eq!(invalid.startup_behavior, None);
+    assert_eq!(problems.len(), 1);
+    assert_eq!(
+        invalid.effective_startup_behavior(),
+        StartupBehavior::RestoreFilesAndFolders
+    );
 }

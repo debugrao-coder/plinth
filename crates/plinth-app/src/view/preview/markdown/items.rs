@@ -39,6 +39,7 @@ pub(super) struct BlockDrawCtx<'a> {
     pub(super) laid: &'a Laid,
     pub(super) md: &'a MarkdownPreview,
     pub(super) motion: Option<&'a BlockMotion>,
+    pub(super) drag_paint: Option<&'a super::block_handles::DragPaintPlan>,
     pub(super) search: Option<(&'a plinth_editor::Search, Option<(usize, usize)>)>,
     pub(super) selection: Option<(usize, usize)>,
     pub(super) live_selection: Option<(usize, usize)>,
@@ -83,7 +84,11 @@ pub(super) fn draw_blocks(
     let mut images = Vec::new();
     let mut shown = Vec::new();
     let mut bars = Vec::new();
-    let first = laid.first_visible_block(origin_y, area.y);
+    let first = if ctx.drag_paint.is_some() {
+        0
+    } else {
+        laid.first_visible_block(origin_y, area.y)
+    };
 
     if let Some(range) = ctx
         .live_selection
@@ -115,10 +120,18 @@ pub(super) fn draw_blocks(
         };
         let offset = |i: usize| motion.map_or(0.0, |m| m.offset(i));
         let top = origin_y + block_top + offset(i);
-        if top > area.bottom() {
+        let drag_units: Vec<&super::block_handles::DragUnitPaint> = ctx
+            .drag_paint
+            .map(|dp| dp.units_for_block(i).collect())
+            .unwrap_or_default();
+        if drag_units.len() == 1 && drag_units[0].top_block && drag_units[0].hidden {
+            continue;
+        }
+        let drag_reach = ctx.drag_paint.map_or(0.0, |dp| dp.max_abs_dy(i));
+        if top - drag_reach > area.bottom() {
             break;
         }
-        if top + block.height < area.y {
+        if top + block.height + drag_reach < area.y {
             continue;
         }
         let whole = area;
@@ -142,8 +155,8 @@ pub(super) fn draw_blocks(
         let inner = motion.and_then(|m| m.inner(i));
         let reach = inner.map_or(0.0, |(_, d)| d.abs());
         block.visible(
-            area.y - top - reach,
-            area.bottom() - top + reach,
+            area.y - top - reach - drag_reach,
+            area.bottom() - top + reach + drag_reach,
             &mut shown,
         );
         if let Some(leaving) = motion.and_then(|m| m.leaving(i)) {
@@ -207,7 +220,19 @@ pub(super) fn draw_blocks(
                     })
                 })
                 .flatten();
+            let block_start = laid.block_range(i).map_or(0, |r| r.start);
             for (k, item) in shown.iter().map(|&k| (k as usize, &items[k as usize])) {
+                let drag_shift = if drag_units.is_empty() {
+                    (0.0, 0.0)
+                } else {
+                    let unit =
+                        super::block_handles::item_unit_index(item, block_start, top, &drag_units)
+                            .map(|idx| drag_units[idx]);
+                    if unit.is_some_and(|u| u.hidden) {
+                        continue;
+                    }
+                    unit.map_or((0.0, 0.0), |u| u.offset)
+                };
                 let (top, area) = match inner {
                     Some((first, d)) if k >= first => (top + d, area),
                     Some((_, d)) => {
@@ -220,10 +245,11 @@ pub(super) fn draw_blocks(
                     }
                     None => (top, area),
                 };
+                let top = top + drag_shift.1;
                 // 可横向滚动的表格中的项：按滚动位置左移，裁剪到正文一栏内。
                 let (off, strip) = laid.shift(i, k);
                 let area = strip.map_or(area, |s| area.intersect(fixed(&s)));
-                let left = left - off;
+                let left = left - off + drag_shift.0;
                 let at = |r: &Rect| Rect::new(left + r.x, top + r.y, r.w, r.h);
                 match item {
                     Item::Text {
@@ -827,7 +853,7 @@ pub(crate) fn copy_button(code: Rect) -> Rect {
 }
 
 /// 任务列表的勾选框（逻辑像素）：选中时填强调色并画对勾，未选中时只画一个细边框。
-fn draw_check(frame: &mut Frame<'_>, p: &Palette, r: Rect, checked: bool, clip: Rect) {
+pub(super) fn draw_check(frame: &mut Frame<'_>, p: &Palette, r: Rect, checked: bool, clip: Rect) {
     if checked {
         frame.rect_clipped(r, p.accent, 3.0, clip);
         let (x, y, w, h) = (r.x, r.y, r.w, r.h);

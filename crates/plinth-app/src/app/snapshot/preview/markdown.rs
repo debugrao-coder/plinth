@@ -560,11 +560,9 @@ fn code_blocks_are_created_and_removed_as_a_whole() {
     let doc = app.editor.active_mut().unwrap();
     doc.selection = plinth_core::Selection::point(4);
     settle(&mut app);
-    for _ in 0..2 {
-        assert!(!app.markdown_key(&tick, false));
-        app.run(plinth_editor::Command::Insert("`".into()));
-        paint(&mut app);
-    }
+    assert!(app.markdown_key(&tick, false));
+    assert!(app.markdown_key(&tick, false));
+    paint(&mut app);
     app.preview.markdown.cost = Some(std::time::Duration::MAX);
     assert!(app.markdown_key(&tick, false));
     paint(&mut app);
@@ -1025,6 +1023,53 @@ fn block_widget_with_actions_renders_via_cpui_and_collects_hits() {
     app.scroll_markdown_to(0.0);
     paint(&mut app);
     assert_eq!(app.hits.markdown_widget_actions.len(), 2);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn markdown_vertical_spacing_keeps_uniform_block_rhythm() {
+    let source = concat!(
+        "Paragraph one.\n\n",
+        "Paragraph two.\n\n",
+        "- List item\n\n",
+        "> Quote block\n\n",
+        "```js\nlet x = 1;\n```\n\n",
+        "## Heading section\n\n",
+        "After heading.\n",
+    );
+    let (mut app, dir) = live_doc("md-vertical-rhythm", source);
+    paint(&mut app);
+
+    let laid = app.preview.markdown.session.layout.as_ref().unwrap();
+    assert_eq!(laid.block_count(), 7);
+
+    let gap = |i: usize| {
+        let bottom = laid.top(i) + laid.block_at(i).unwrap().height;
+        laid.top(i + 1) - bottom
+    };
+    for (label, g) in [
+        ("para->para", gap(0)),
+        ("para->list", gap(1)),
+        ("list->quote", gap(2)),
+        ("quote->code", gap(3)),
+    ] {
+        assert!(
+            (g - 8.0).abs() <= 0.5,
+            "expected ~8px gap for {label}, got {g}"
+        );
+    }
+
+    let before_heading = gap(4);
+    assert!(
+        before_heading >= 16.0 && before_heading > gap(0) + 6.0,
+        "heading should retain a distinct top section break, got {before_heading}"
+    );
+    let after_heading = gap(5);
+    assert!(
+        (after_heading - 8.0).abs() <= 0.5,
+        "expected ~8px gap after heading, got {after_heading}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

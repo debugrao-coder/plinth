@@ -104,20 +104,53 @@ fn the_preview_scrollbar_can_be_dragged() {
         app.on_mouse_down(MouseButton::Left);
         app.on_mouse_up(MouseButton::Left);
         assert!(app.preview.markdown.scroll() > 0.0, "{name}");
+        paint(&mut app);
 
         // 滚动条左侧仍然是选择文字。
-        let left = app
-            .preview
-            .markdown
-            .session
-            .layout
-            .as_ref()
-            .unwrap()
-            .column_bounds()
-            .0;
-        app.on_mouse_move(left + 20.0, area.y + 50.0);
+        let (tx, ty) = {
+            let layout = app.preview.markdown.session.layout.as_ref().unwrap();
+            let left = layout.column_bounds().0;
+            let origin_y = layout.origin_y(area.y, app.preview.markdown.scroll());
+            layout
+                .iter_blocks()
+                .find_map(|(_, block_top, block)| {
+                    block.items().iter().find_map(|item| match item {
+                        plinth_typeset::Item::Text {
+                            x: ix,
+                            baseline,
+                            text,
+                            size,
+                            span: Some(_),
+                            ..
+                        } if !text.trim().is_empty() => {
+                            let tx = left + ix + 4.0;
+                            let ty = origin_y + block_top + baseline - size * 0.35;
+                            (tx > area.x + 8.0
+                                && tx < thumb.x - 8.0
+                                && ty > area.y + 8.0
+                                && ty < area.bottom() - 8.0
+                                && app.markdown_link_at(tx, ty).is_none()
+                                && app.image_at(tx, ty).is_none()
+                                && app.table_col_resize_at(tx, ty).is_none())
+                            .then_some((tx, ty))
+                        }
+                        _ => None,
+                    })
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{name}: expected a visible prose item after scrolling (scroll={})",
+                        app.preview.markdown.scroll()
+                    )
+                })
+        };
+        app.on_mouse_move(tx, ty);
         app.on_mouse_down(MouseButton::Left);
-        assert!(matches!(app.pointer.drag, crate::app::Drag::MarkdownText));
+        assert!(
+            matches!(app.pointer.drag, crate::app::Drag::MarkdownText),
+            "{name}: expected Drag::MarkdownText at ({tx}, {ty}), got {:?}",
+            app.pointer.drag
+        );
         app.on_mouse_up(MouseButton::Left);
 
         // 回到代码模式：同一个位置是编辑区的滚动条。

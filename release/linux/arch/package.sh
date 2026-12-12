@@ -13,7 +13,7 @@ fi
 release_dir="target/$target/release"
 workdir=$(mktemp -d)
 trap 'rm -rf -- "$workdir"' EXIT
-install -m755 "$release_dir/plinth" "$release_dir/plinth-pty" -t "$workdir"
+install -m755 "$release_dir/plinth" -t "$workdir"
 install -m644 release/linux/arch/PKGBUILD release/linux/plinth.desktop release/linux/plinth-url-handler.desktop \
   "$release_dir/bundle/icons/plinth.png" LICENSE NOTICE -t "$workdir"
 install -m644 release/linux/file-manager/* -t "$workdir"
@@ -31,7 +31,6 @@ docker run --rm --volume "$workdir:/work:ro" "$image" bash -euc '
   pacman -U --noconfirm "/work/$1"
   test "$(pacman -Q plinth)" = "plinth $2-1"
   test "$(plinth --version)" = "plinth $2"
-  test -x /usr/bin/plinth-pty
   test -f /usr/share/kio/servicemenus/plinth-open-folder.desktop
   grep -qx "MimeType=x-scheme-handler/plinth;" /usr/share/applications/plinth-url-handler.desktop
   test -f /usr/share/nemo/actions/plinth-open-current-folder.nemo_action

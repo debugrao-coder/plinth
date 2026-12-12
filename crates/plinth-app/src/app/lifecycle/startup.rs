@@ -12,10 +12,21 @@ impl App {
         bench: Bench,
         config: Config,
     ) -> Self {
-        // 启动时打开的目录在界面创建之前读入，此处补充设置文件树的显示方式。
+        // 启动时打开的目录在界面创建之前读入，此处补充设置文件树的显示方式与新建文件行尾。
+        editor.default_line_ending = config
+            .default_line_ending
+            .map(plinth_config::DefaultEol::to_line_ending);
         let compact = config.compact_folders != Some(false);
+        let supported_only =
+            config.files_visibility == Some(plinth_config::FileTreeVisibility::SupportedOnly);
+        let excludes: &[String] = match config.files_visibility {
+            Some(plinth_config::FileTreeVisibility::All) => &[],
+            _ => &config.files_exclude,
+        };
         if let Some(ws) = &mut editor.workspace {
             ws.set_compact(compact);
+            ws.set_supported_only(supported_only);
+            ws.set_excludes(excludes);
         }
         // 启动时恢复的标签同样计入最近打开的文件，当前标签排在最前。
         let recent_files = {
@@ -131,7 +142,10 @@ impl App {
                 table_layout: Default::default(),
                 split: preview::images::SplitPreview::default(),
                 json: Default::default(),
+                base: preview::base::BaseView::default(),
                 markdown: preview::markdown::MarkdownPreview::default(),
+                #[cfg(target_os = "macos")]
+                html: Default::default(),
                 pdf: preview::pdf::PdfPreview::default(),
                 split_share: None,
             },
@@ -212,6 +226,7 @@ impl App {
                 files: recent_files,
                 commands: Vec::new(),
                 closed: Vec::new(),
+                local_history_root: None,
             },
             pending_chord: None,
             taps: Default::default(),
@@ -242,12 +257,14 @@ impl App {
                 shared: Default::default(),
             },
             opening: crate::app::lifecycle::Opening {
+                settings_owner: None,
                 cascade: None,
                 fullscreen: false,
                 glyphs_from: None,
                 #[cfg(all(unix, not(target_os = "macos")))]
                 activation: None,
             },
+            tasks: Default::default(),
         };
         app.refresh_project_attribution();
         if app.extensions_enabled() {

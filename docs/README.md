@@ -16,17 +16,17 @@
 
 ## `docs/` 内部分层目录
 
+仓库内只保留面向用户、外部 Agent 或作为代码/测试事实契约的文档；内部架构蓝图与进行中的开发计划维护在仓库之外的工作笔记目录中。
+
 | 目录 | 定位 | 内容准则 | 现存文档 |
 | :--- | :--- | :--- | :--- |
-| **`docs/architecture/`** | 架构蓝图（长期维护） | 只写目标形态、核心原则与架构边界；**不写排期与完成进度** | [`plinth-ai-attribution.md`](./architecture/plinth-ai-attribution.md)、[`plinth-desktop-menus-and-settings.md`](./architecture/plinth-desktop-menus-and-settings.md)、[`plinth-extension-system.md`](./architecture/plinth-extension-system.md)、[`plinth-sync-import-export.md`](./architecture/plinth-sync-import-export.md)、[`plinth-system-guide.md`](./architecture/plinth-system-guide.md)、[`plinth-theme-system.md`](./architecture/plinth-theme-system.md) |
 | **`docs/specs/`** | 现行规范与契约（长期维护） | 代码与测试必须遵守的事实标准（格式、协议、行为矩阵）；行为变化时同步更新 | [`workspace-spec.md`](./specs/workspace-spec.md)、[`richtext-matrix.md`](./specs/richtext-matrix.md)、[`theme-spec.md`](./specs/theme-spec.md) |
-| **`docs/plans/`** | 进行中的实施计划 | 阶段拆分、改造步骤、验收标准与产品待拍板项；会随推进动态修改 | [`settings-roadmap.md`](./plans/settings-roadmap.md)、[`extension-system.md`](./plans/extension-system.md)、[`extension-store.md`](./plans/extension-store.md)、[`richtext-architecture-refinement.md`](./plans/richtext-architecture-refinement.md)、[`sync-import-export.md`](./plans/sync-import-export.md) |
+| **`docs/schemas/`** | 机器可校验 Schema | 配置文件、主题等格式校验定义 | [`theme-v1.schema.json`](./schemas/theme-v1.schema.json) |
 | **`docs/local/`** | 本地草稿区（已 gitignore） | 个人草稿、临时笔记与本机实验记录，永不提交到公开仓库 | — |
 
 ---
 
-## 三条防耦合规则
+## 维护规则
 
-1. **蓝图/规范与实施物理隔离**：修改某阶段的排期或进度只改 `plans/` 或 `docs/local/`，不要污染 `architecture/` 与 `specs/`。
-2. **单向依赖**：`plans/` 引用 `architecture/` 与 `specs/`；蓝图不反向绑定具体某份实施计划。
-3. **契约同步**：当阶段改造落地后，将新增或变更的行为契约沉淀进 `specs/`，过时的阶段计划直接清理。
+1. **只沉淀事实契约**：仓库内 `docs/specs/` 只记录已经落地或与代码/测试强绑定的格式、协议与行为矩阵，不记录开发排期与进度。
+2. **契约同步**：当代码对格式、协议或对外契约作出变更时，同步更新 `docs/specs/`、`docs/schemas/` 或 `docs/privacy*.md`。

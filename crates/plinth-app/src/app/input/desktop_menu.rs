@@ -64,8 +64,21 @@ impl App {
                     !cfg!(target_arch = "wasm32")
                 }
                 SyncWorkspace => !cfg!(target_arch = "wasm32") && self.editor.root().is_some(),
+                CleanUnusedImages => {
+                    !cfg!(target_arch = "wasm32")
+                        && (self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some()))
+                }
                 Save | SaveAs | ExportPdf | ExportHtml | ExportImage | ExportMarkdown
-                | ExportDocx | MarkdownCopyRich | CloseTab => doc.is_some(),
+                | ExportDocx | MarkdownCopyPlain | MarkdownCopyHtml | MarkdownCopyRich
+                | CloseTab => doc.is_some(),
+                ClearRecent => !self.state.recent.is_empty() || !self.state.recent_files.is_empty(),
+                LocalHistory => {
+                    !cfg!(target_arch = "wasm32") && doc.is_some_and(|d| d.path.is_some())
+                }
+                SaveWithEncoding => doc.is_some_and(|d| d.encoding.writable()),
+                ReopenWithEncoding => doc.is_some_and(|d| d.path.is_some()),
+                ReloadAll => self.editor.documents.iter().any(|d| d.path.is_some()),
+                MoveTabToWindow => doc.is_some_and(|d| !d.is_pending() && !self.saving(d.id)),
                 ReopenClosed => !self.history.closed.is_empty(),
                 CloseFolder => self.editor.root().is_some(),
                 RevealActiveFile | CopyActivePath | CopyRelativePath | CopyReference => {
@@ -104,6 +117,7 @@ impl App {
             MarkdownFocusMode => self.config.markdown_focus.unwrap_or(false),
             MarkdownWideMode => self.markdown_wide_mode(),
             MarkdownTypewriterMode => self.config.markdown_typewriter.unwrap_or(false),
+            AlwaysOnTop => self.window.always_on_top,
             ToggleAttribution => doc.is_some_and(|doc| self.attribution_highlights_visible(doc.id)),
             _ => false,
         };

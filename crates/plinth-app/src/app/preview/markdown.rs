@@ -24,6 +24,7 @@ use winit::keyboard::{Key, NamedKey};
 use crate::app::{App, Focus, UserEvent};
 use crate::system;
 
+pub(crate) mod block_drag_fx;
 pub(crate) mod block_ops;
 mod book;
 mod decorations;
@@ -368,6 +369,87 @@ impl MarkdownPreview {
         }
     }
 
+    /// 文件或目录重命名/移动后，同步迁移按路径记忆的预览滚动位置、属性折叠态和排版缓存。
+    pub(crate) fn relocate_paths(&mut self, from: &Path, to: &Path) {
+        let to_canon = plinth_editor::canonical_path(to);
+        let from_canon = plinth_editor::canonical_source(from, &to_canon);
+        let rebase_one = |path: &Path| -> Option<PathBuf> {
+            for (src, dst) in [(from, to), (&from_canon, &to_canon)] {
+                if let Ok(rest) = path.strip_prefix(src) {
+                    return Some(if rest.as_os_str().is_empty() {
+                        dst.to_path_buf()
+                    } else {
+                        dst.join(rest)
+                    });
+                }
+            }
+            None
+        };
+
+        if let Some(current) = self.doc_path.as_deref()
+            && let Some(next) = rebase_one(current)
+        {
+            self.doc_path = Some(next);
+        }
+        let scroll_keys: Vec<PathBuf> = self.path_scrolls.keys().cloned().collect();
+        for old in scroll_keys {
+            if let Some(new) = rebase_one(&old)
+                && new != old
+                && let Some(y) = self.path_scrolls.remove(&old)
+            {
+                self.path_scrolls.insert(new, y);
+            }
+        }
+        let collapsed_keys: Vec<PathBuf> = self.path_property_collapsed.iter().cloned().collect();
+        for old in collapsed_keys {
+            if let Some(new) = rebase_one(&old)
+                && new != old
+                && self.path_property_collapsed.remove(&old)
+            {
+                self.path_property_collapsed.insert(new);
+            }
+        }
+        for (path, _) in &mut self.recent_memos {
+            if let Some(new) = rebase_one(path) {
+                *path = new;
+            }
+        }
+        self.links.clear();
+        self.images
+            .evict_paths(false, &[from.to_path_buf(), to.to_path_buf()]);
+    }
+
+    /// 整篇替换或重新载入磁盘版本后，重置文档 `id` 的块级排版缓存与瞬时交互状态。
+    pub(crate) fn reset_doc_transients(&mut self, id: DocumentId) {
+        self.session.live.forget_doc(id);
+        if self.table_col_widths.remove(&id).is_some() {
+            self.table_widths_rev = self.table_widths_rev.wrapping_add(1);
+        }
+        if self.doc == Some(id) {
+            self.table_hover = None;
+            self.table_selection = None;
+            self.table_drag = None;
+            self.table_col_resize = None;
+            self.blocks.clear();
+            self.last_table = None;
+            self.toggled.clear();
+            self.toggled_now = None;
+            self.memo = Default::default();
+            if let Some(path) = self.doc_path.as_ref() {
+                self.recent_memos.retain(|(p, _)| p != path);
+            }
+            self.selection = None;
+            self.toolbar = None;
+            self.toolbar_left = None;
+            self.find_doc = None;
+            self.motion = None;
+            self.decorations_revision = None;
+            self.search_deco_key = None;
+            self.diag_deco_key = None;
+            self.attribution_deco_key = None;
+        }
+    }
+
     /// 和 `other` 交换各本书的阅读位置。
     pub(super) fn trade_places(&mut self, other: &mut MarkdownPreview) {
         std::mem::swap(&mut self.book, &mut other.book);
@@ -562,6 +644,11 @@ impl App {
     /// Markdown 排版视图默认不显示行号；不影响源码编辑区的设置。
     pub(crate) fn markdown_line_numbers_on(&self) -> bool {
         self.config.markdown_line_numbers == Some(true)
+    }
+
+    /// 代码块行号独立于预览左侧的原文行号，默认关闭。
+    pub(crate) fn markdown_code_line_numbers_on(&self) -> bool {
+        self.config.markdown_code_line_numbers == Some(true)
     }
 
     /// 当前标签是否为可直接编辑的 Markdown 预览（只看预览）。

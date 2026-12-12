@@ -6,6 +6,7 @@ use plinth_editor::PreviewMode;
 use super::*;
 
 mod backport;
+mod base;
 mod caret;
 mod combination_matrix;
 mod epub;
@@ -1168,6 +1169,8 @@ fn each_kind_of_file_keeps_its_own_preview_mode() {
             PreviewMode::Source,
             PreviewMode::Preview,
             PreviewMode::Split,
+            PreviewMode::Source,
+            PreviewMode::Preview,
             PreviewMode::Source,
             PreviewMode::Preview,
         ]

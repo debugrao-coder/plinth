@@ -2,7 +2,7 @@
 
 ## Preview mode
 
-preview-mode-unsupported = Only SVG, JSON, Markdown, CSV, and TSV files can be previewed
+preview-mode-unsupported = Only SVG, JSON, Markdown, CSV, TSV, and HTML files can be previewed
 preview-json-loading = Building JSON graph…
 preview-json-syntax = Expected valid JSON at line { $line }, column { $column }
 preview-json-limit = This JSON exceeds the graph preview limits. Use the source view instead.
@@ -104,6 +104,7 @@ preview-table-sheet = Sheet { $number }
 preview-browser-open = Open in Browser
 preview-browser-unsaved = Opened in the browser. It shows the last saved version; you have unsaved changes.
 preview-browser-failed = Couldn’t open the browser: { $error }
+preview-html-failed = HTML preview failed: { $error }
 
 ## Word document preview
 
@@ -168,9 +169,34 @@ preview-tool-code = Inline Code
 preview-tool-highlight = Highlight
 preview-tool-link = Link
 
-preview-convert-paragraph = Paragraph
-preview-convert-heading-4 = Heading 4
-preview-convert-heading-5 = Heading 5
-preview-convert-heading-6 = Heading 6
-
 preview-mermaid-unsupported = This Mermaid diagram could not be rendered
+
+
+## Obsidian Bases (.base)
+
+base-new-note = + New
+base-filter-placeholder = Filter rows…
+base-group-by = Group
+base-group-none = No grouping
+base-group-empty = (Empty)
+base-sort-asc = Sort ascending
+base-sort-desc = Sort descending
+base-sort-clear = Reset sort
+base-summary = Summary
+base-summary-none = None
+base-summary-count = Count
+base-summary-empty = Empty
+base-summary-filled = Filled
+base-summary-unique = Unique
+base-summary-sum = Sum
+base-summary-average = Average
+base-summary-min = Min
+base-summary-max = Max
+base-summary-median = Median
+base-summary-range = Range
+base-summary-checked = Checked
+base-summary-unchecked = Unchecked
+base-item-count = { $count } items
+base-empty = No matching notes
+base-parse-error = Cannot parse Base file
+base-untitled = Untitled

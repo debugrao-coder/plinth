@@ -91,6 +91,11 @@ impl App {
                     }
                     return;
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                SettingsPart::SyncFolderOpen(index) => {
+                    self.open_context_menu(MenuTarget::SyncFolder(index), (x, y));
+                    return;
+                }
                 _ => {}
             }
         }
@@ -172,6 +177,19 @@ impl App {
             MenuTarget::SearchResult(path, m)
         } else if let Some((id, right)) = self.diff_context_target(x, y) {
             MenuTarget::Diff(id, right)
+        } else if !self.notebook_sidebar()
+            && self.panels.sidebar.visible
+            && self.panels.sidebar.view == SidebarView::Files
+            && let Some((_, index)) = self
+                .panels
+                .sidebar
+                .navigation
+                .recent
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y))
+                .copied()
+        {
+            MenuTarget::RecentFolder(index)
         } else if let Some(id) = self.terminal_tab_context_target(x, y) {
             MenuTarget::TerminalTab(id)
         } else if let Some(block) = self.terminal_context_target(x, y) {
@@ -188,6 +206,8 @@ impl App {
             && let Some(path) = self.editor.active().and_then(|doc| doc.path.clone())
         {
             MenuTarget::Picture(path)
+        } else if let Some(menu) = self.base_context_menu(x, y) {
+            MenuTarget::Base(menu)
         } else if let Some(id) = self.editor_context_target(x, y) {
             MenuTarget::Editor(id)
         } else {
@@ -302,9 +322,7 @@ impl App {
     pub(in crate::app) fn open_context_menu(&mut self, target: MenuTarget, at: (f32, f32)) {
         let markdown_control = matches!(
             target,
-            MenuTarget::BlockHandle { .. }
-                | MenuTarget::NoteProperty(_)
-                | MenuTarget::TableHandle { .. }
+            MenuTarget::NoteProperty(_) | MenuTarget::TableHandle { .. }
         );
         let entries = match &target {
             #[cfg(not(target_arch = "wasm32"))]
@@ -340,8 +358,41 @@ impl App {
             MenuTarget::ContentWidth => content_width_menu(),
             MenuTarget::ParagraphSpacing => paragraph_spacing_menu(),
             MenuTarget::Whitespace => whitespace_menu(),
+            MenuTarget::StartupBehavior => (0..plinth_config::StartupBehavior::ALL.len())
+                .map(|i| MenuEntry::Item(MenuCommand::StartupBehavior(i), true))
+                .collect(),
+            MenuTarget::DefaultFileLocation => {
+                let mut entries = vec![MenuEntry::Item(MenuCommand::DefaultFileLocationNone, true)];
+                let options = self.default_file_location_options();
+                if !options.is_empty() {
+                    entries.push(MenuEntry::Separator);
+                    entries.extend(
+                        (0..options.len()).map(|i| {
+                            MenuEntry::Item(MenuCommand::DefaultFileLocationPreset(i), true)
+                        }),
+                    );
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    entries.push(MenuEntry::Separator);
+                    entries.push(MenuEntry::Item(
+                        MenuCommand::DefaultFileLocationChoose,
+                        true,
+                    ));
+                }
+                entries
+            }
             MenuTarget::DropFolder => (0..plinth_config::FolderDrop::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::DropFolder(i), true))
+                .collect(),
+            MenuTarget::MarkdownDropFileAction => (0..plinth_config::DropFileAction::ALL.len())
+                .map(|i| MenuEntry::Item(MenuCommand::MarkdownDropFileAction(i), true))
+                .collect(),
+            MenuTarget::DefaultLineEnding => (0..plinth_config::DefaultEol::ALL.len())
+                .map(|i| MenuEntry::Item(MenuCommand::DefaultLineEnding(i), true))
+                .collect(),
+            MenuTarget::FilesVisibility => (0..plinth_config::FileTreeVisibility::ALL.len())
+                .map(|i| MenuEntry::Item(MenuCommand::FilesVisibility(i), true))
                 .collect(),
             MenuTarget::SettingsLanguage => {
                 let mut entries: Vec<MenuEntry> = plinth_i18n::LocaleChoice::ALL
@@ -416,15 +467,33 @@ impl App {
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::AddNotebookWorkspace, true),
                 ]);
-                menu.extend(
-                    (1..roots.len())
-                        .map(|i| MenuEntry::Item(MenuCommand::SwitchNotebookWorkspace(i), true)),
-                );
+                for i in 1..roots.len() {
+                    menu.push(MenuEntry::Item(
+                        MenuCommand::SwitchNotebookWorkspace(i),
+                        true,
+                    ));
+                    menu.push(MenuEntry::Alternate(
+                        MenuCommand::OpenNotebookWorkspaceInNewWindow(i),
+                        true,
+                    ));
+                }
+                if roots.len() > 1 {
+                    let new_window_items: Vec<MenuEntry> = (1..roots.len())
+                        .map(|i| {
+                            MenuEntry::Item(MenuCommand::OpenNotebookWorkspaceInNewWindow(i), true)
+                        })
+                        .collect();
+                    menu.push(MenuEntry::Submenu(
+                        t!("menu-open-in-new-window").to_owned(),
+                        new_window_items,
+                    ));
+                }
                 menu.extend([
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::NotebookSearch, true),
                     MenuEntry::Item(MenuCommand::NewFolder, true),
                     MenuEntry::Item(MenuCommand::NewFile, true),
+                    MenuEntry::Item(MenuCommand::NewBase, true),
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::NotebookSettings, true),
                     MenuEntry::Item(MenuCommand::NotebookCloseWindow, true),
@@ -452,6 +521,14 @@ impl App {
                         .as_ref()
                         .is_some_and(|(pid, prev, _)| *pid == doc.id && *prev == doc.revision);
                 let mut menu = editor_menu(editable, selected, bookmarked);
+                if is_markdown {
+                    menu.extend([
+                        MenuEntry::Separator,
+                        MenuEntry::Item(MenuCommand::CopyRichText, true),
+                        MenuEntry::Item(MenuCommand::CopyPlainText, true),
+                        MenuEntry::Item(MenuCommand::CopyHtml, true),
+                    ]);
+                }
                 if is_markdown && self.agent_enabled() {
                     menu.push(MenuEntry::Separator);
                     menu.push(MenuEntry::Submenu(
@@ -461,7 +538,6 @@ impl App {
                 }
                 menu
             }
-            MenuTarget::BlockHandle { unit, .. } => self.block_conversion_menu(unit),
             MenuTarget::NoteProperty(menu) => {
                 if !menu.nested_path.is_empty() {
                     self.nested_property_menu(menu)
@@ -495,6 +571,9 @@ impl App {
                     MenuEntry::Item(MenuCommand::Cut, selected),
                     MenuEntry::Item(MenuCommand::Copy, selected),
                     MenuEntry::Item(MenuCommand::CopyMarkdown, selected),
+                    MenuEntry::Item(MenuCommand::CopyRichText, selected),
+                    MenuEntry::Item(MenuCommand::CopyPlainText, selected),
+                    MenuEntry::Item(MenuCommand::CopyHtml, selected),
                     MenuEntry::Item(MenuCommand::Paste, true),
                     MenuEntry::Item(MenuCommand::PastePlain, true),
                     MenuEntry::Separator,
@@ -549,6 +628,7 @@ impl App {
                     MenuEntry::Separator,
                     MenuEntry::Submenu(t!("menu-text-width").into(), content_width_preset_menu()),
                     MenuEntry::Item(MenuCommand::MarkdownLineNumbers, true),
+                    MenuEntry::Item(MenuCommand::MarkdownCodeLineNumbers, true),
                 ]);
                 menu
             }
@@ -570,7 +650,7 @@ impl App {
                 menu.extend([
                     MenuEntry::Separator,
                     MenuEntry::Submenu(t!("menu-text-width").into(), content_width_preset_menu()),
-                    MenuEntry::Item(MenuCommand::MarkdownLineNumbers, true),
+                    MenuEntry::Item(MenuCommand::MarkdownCodeLineNumbers, true),
                 ]);
                 menu
             }
@@ -672,6 +752,31 @@ impl App {
                     doc.encoding.writable() && doc.can_save_with(encoding)
                 })
             }
+            MenuTarget::ReopenEncoding(id) => {
+                let Some(doc) = self.editor.document(*id) else {
+                    return;
+                };
+                let large = doc.is_large();
+                encoding_reopen_menu(|encoding| {
+                    doc.path.is_some() && (!large || encoding == plinth_editor::Encoding::Utf8)
+                })
+            }
+            MenuTarget::SaveEncoding(id) => {
+                let Some(doc) = self.editor.document(*id) else {
+                    return;
+                };
+                encoding_save_menu(|encoding| {
+                    doc.encoding.writable() && doc.can_save_with(encoding)
+                })
+            }
+            MenuTarget::RecentFolder(i) => vec![
+                MenuEntry::Item(MenuCommand::OpenRecent(*i), true),
+                MenuEntry::Item(MenuCommand::OpenRecentInNewWindow(*i), true),
+            ],
+            MenuTarget::SyncFolder(_) => vec![
+                MenuEntry::Item(MenuCommand::OpenFiles, true),
+                MenuEntry::Item(MenuCommand::OpenInNewWindow, true),
+            ],
             MenuTarget::Language(id) => {
                 let Some(doc) = self.editor.document(*id) else {
                     return;
@@ -714,6 +819,7 @@ impl App {
                 .collect(),
             // 目录菜单不经过这里（`App::open_crumb_menu`）。
             MenuTarget::Folder => return,
+            MenuTarget::Base(menu) => self.base_menu_entries(menu),
         };
 
         // 菜单上显示的快捷键按菜单弹出的位置取：文件树中取文件树的键位，编辑区中取编辑区的键位。
@@ -745,7 +851,12 @@ impl App {
                 | MenuTarget::ContentWidth
                 | MenuTarget::ParagraphSpacing
                 | MenuTarget::Whitespace
+                | MenuTarget::StartupBehavior
+                | MenuTarget::DefaultFileLocation
                 | MenuTarget::DropFolder
+                | MenuTarget::MarkdownDropFileAction
+                | MenuTarget::DefaultLineEnding
+                | MenuTarget::FilesVisibility
                 | MenuTarget::SettingsLanguage
                 | MenuTarget::OpenFolderMode
                 | MenuTarget::TerminalPosition
@@ -765,7 +876,12 @@ impl App {
             MenuTarget::ContentWidth => Some(Setting::ContentWidth),
             MenuTarget::ParagraphSpacing => Some(Setting::ParagraphSpacing),
             MenuTarget::Whitespace => Some(Setting::RenderWhitespace),
+            MenuTarget::StartupBehavior => Some(Setting::StartupBehavior),
+            MenuTarget::DefaultFileLocation => Some(Setting::DefaultFileLocation),
             MenuTarget::DropFolder => Some(Setting::DropFolder),
+            MenuTarget::MarkdownDropFileAction => Some(Setting::MarkdownDropFileAction),
+            MenuTarget::DefaultLineEnding => Some(Setting::DefaultLineEnding),
+            MenuTarget::FilesVisibility => Some(Setting::FilesVisibility),
             MenuTarget::SettingsLanguage => Some(Setting::Language),
             MenuTarget::OpenFolderMode => Some(Setting::OpenFolder),
             MenuTarget::TerminalPosition => Some(Setting::TerminalPosition),
@@ -789,10 +905,7 @@ impl App {
         if markdown_control {
             self.activate_markdown_control(
                 plinth_richtext::overlay::ControlOverlay::Menu,
-                matches!(
-                    target,
-                    MenuTarget::BlockHandle { .. } | MenuTarget::TableHandle { .. }
-                ),
+                matches!(target, MenuTarget::TableHandle { .. }),
             );
         }
 
@@ -807,14 +920,7 @@ impl App {
 
         // 没有系统菜单（macOS 以外的平台，以及没有窗口的测试中）：在窗口里画出来，由应用自己
         // 处理悬停、点击和按键，打开期间菜单按钮保持按下的样子。
-        if app_menu
-            || workspace_menu
-            || matches!(
-                self.overlays.context_menu.as_ref().map(|menu| &menu.target),
-                Some(MenuTarget::BlockHandle { .. })
-            )
-            || !cfg!(target_os = "macos")
-            || self.window.handle.is_none()
+        if app_menu || workspace_menu || !cfg!(target_os = "macos") || self.window.handle.is_none()
         {
             let mut rows = self.popup_rows(&entries, context, &mut 0);
             if app_menu {
@@ -997,6 +1103,7 @@ impl App {
                 Item(NotebookNameOrder(false), true),
                 Item(NotebookNameOrder(true), true),
                 Item(TreeModifiedOrder, true),
+                Item(TreeManualOrder, true),
                 Separator,
                 Item(NotebookShowHidden, true),
                 Separator,

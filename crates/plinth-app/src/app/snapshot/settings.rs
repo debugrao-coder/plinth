@@ -3,6 +3,7 @@
 mod appearance;
 mod search;
 mod shortcuts;
+mod startup;
 #[cfg(feature = "experimental-modules")]
 mod terminal;
 
@@ -360,6 +361,7 @@ fn settings_mouse_controls_use_the_same_geometry_as_drawing() {
     // 点击分类栏切换到编辑器。
     click_part(&mut app, SettingsPart::Page(SettingsPage::Editor));
     assert_eq!(app.settings_layout().page, SettingsPage::Editor);
+    app.settings_scroll_setting_into_view(Setting::EditorSize);
     let before = app.fonts.code;
     // 字号在分组靠后的位置，先滚进可视区再点，否则点到的是卡片外面。
     app.settings_scroll_setting_into_view(Setting::EditorSize);

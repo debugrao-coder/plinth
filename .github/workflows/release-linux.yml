@@ -50,7 +50,7 @@ jobs:
         run: node release/linux/download-tools.mjs
       - name: Compile
         run: |
-          cargo build --release --locked --target "$TARGET" -p plinth -p plinth-pty
+          cargo build --release --locked --target "$TARGET" -p plinth
           cargo xtask icons "target/$TARGET/release/bundle/icons"
       - name: Bundle and verify Arch package
         run: bash release/linux/arch/package.sh "$TARGET"
@@ -87,7 +87,6 @@ jobs:
         run: |
           dpkg-deb --info target/"$TARGET"/release/bundle/deb/*.deb
           dpkg-deb --contents target/"$TARGET"/release/bundle/deb/*.deb | tee "$RUNNER_TEMP/deb-contents"
-          grep -q ./usr/bin/plinth-pty "$RUNNER_TEMP/deb-contents"
           grep -q ./usr/bin/plinth "$RUNNER_TEMP/deb-contents"
       - name: Stage release assets
         run: |

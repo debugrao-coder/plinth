@@ -175,7 +175,7 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 构建 release 版的主程序 `plinth`、终端辅助进程 `plinth-pty` 和工作区命令行工具 `plinth-cli`。
+/// 构建 release 版的主程序 `plinth`。
 ///
 /// `targets` 为空时构建本机架构，否则构建列出的各个目标（如 `aarch64-apple-darwin`）。构建带
 /// `--locked`，依赖版本与 `Cargo.lock` 一致。
@@ -185,17 +185,7 @@ fn root() -> PathBuf {
 /// `cargo build` 启动失败或退出状态非零时返回错误描述。
 fn build_release(targets: &[&str]) -> Result<(), String> {
     let status = Command::new(env!("CARGO"))
-        .args([
-            "build",
-            "--release",
-            "--locked",
-            "-p",
-            "plinth",
-            "-p",
-            "plinth-pty",
-            "-p",
-            "plinth-cli",
-        ])
+        .args(["build", "--release", "--locked", "-p", "plinth"])
         .args(targets.iter().flat_map(|t| ["--target", t]))
         .current_dir(root())
         .status()

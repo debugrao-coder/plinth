@@ -405,6 +405,7 @@ impl App {
         settle(&mut self.terminal.motion, |m| m.clock);
         settle(&mut self.terminal.grow, |c| *c);
         self.status.motion.settle();
+        self.preview.markdown.blocks.fx.settle();
     }
 
     /// 一帧绘制完成后，如果仍有动画在进行，则安排下一帧。
@@ -443,6 +444,7 @@ impl App {
             || self.panels.sidebar.hover_motion.is_some()
             || self.panels.sidebar.footer_fade.is_some()
             || self.panels.tree.motion.is_some()
+            || self.panels.tree.fx.moving()
             || (self
                 .hits
                 .cloud_badges
@@ -497,6 +499,7 @@ impl App {
             || self.motion.tool_fold.moving()
             || self.scrollbars_animating()
             || self.preview.markdown.motion.is_some()
+            || self.preview.markdown.blocks.fx.animating()
             || self.status.motion.moving()
             || self.overlays.tooltip.leaving.is_some()
             || self.tooltip_fading_in()
@@ -635,6 +638,8 @@ pub(crate) struct Motions {
     /// 差异标签中未改动内容折叠、展开的过渡。
     pub(crate) diff_fold: Option<diff::DiffFoldMotion>,
 }
+
+pub(crate) mod spring;
 
 #[cfg(test)]
 mod tests;

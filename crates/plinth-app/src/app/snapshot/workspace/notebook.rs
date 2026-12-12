@@ -3,6 +3,7 @@ use crate::app::OutlineTarget;
 use crate::layout::SidebarView;
 
 mod attachments;
+mod folder_drag;
 mod settings_button;
 mod showcase;
 mod tabs_and_home;

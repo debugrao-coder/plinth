@@ -53,7 +53,7 @@ impl Cx<'_, '_> {
         out: &mut Out,
     ) -> Flow {
         let size = self.base * 0.84;
-        let pad_x = 14.0;
+        let pad_x = self.base.round();
         let header_h = 34.0;
         let header = Rect::new(area.x, area.y, area.w, header_h);
         let card_start = out.items.len();

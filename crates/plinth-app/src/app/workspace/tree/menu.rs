@@ -62,8 +62,13 @@ impl App {
             {
                 menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
             }
+            let insert_at = if self.notebook_sidebar() && kind.is_none() {
+                4.min(menu.len())
+            } else {
+                3.min(menu.len())
+            };
             menu.insert(
-                3.min(menu.len()),
+                insert_at,
                 MenuEntry::Item(MenuCommand::OpenDefaultApp, true),
             );
         }
@@ -119,9 +124,26 @@ impl App {
             MenuCommand::OpenInNewTab => {
                 self.open_file_with(&target, false, true);
             }
+            MenuCommand::OpenInNewWindow => {
+                if self.is_folder(&target) {
+                    self.open_in_new_window(&target);
+                } else {
+                    self.link
+                        .shared
+                        .request(crate::plinth::Request::OpenFileInNewWindow(target));
+                }
+            }
             MenuCommand::NewFile | MenuCommand::NewFolder => {
                 // 右键时已选中了那一行（空白处则取消选中），新建的位置由选中的行决定。
                 self.start_new_entry(command == MenuCommand::NewFolder);
+            }
+            MenuCommand::NewBase => {
+                let dir = if self.is_folder(&target) {
+                    target
+                } else {
+                    target.parent().unwrap_or(&root).to_path_buf()
+                };
+                self.create_new_base_file(&dir);
             }
             MenuCommand::CloseFolder if target == root => self.close_folder(),
             MenuCommand::AddFolder => self.ask_add_folder(),
@@ -172,9 +194,20 @@ fn notebook_tree_menu(kind: Option<EntryKind>, can_paste: bool) -> Vec<MenuEntry
 
     let mut menu = Vec::new();
     if kind == Some(EntryKind::File) {
-        menu.extend([Item(OpenInNewTab, true), Separator]);
+        menu.extend([
+            Item(OpenInNewTab, true),
+            Item(OpenInNewWindow, true),
+            Separator,
+        ]);
+    } else if kind == Some(EntryKind::Dir) {
+        menu.extend([Item(OpenInNewWindow, true), Separator]);
     }
-    menu.extend([Item(NewFile, true), Item(NewFolder, true), Separator]);
+    menu.extend([
+        Item(NewFile, true),
+        Item(NewBase, true),
+        Item(NewFolder, true),
+        Separator,
+    ]);
     if can_paste {
         menu.extend([Item(Paste, true), Separator]);
     }

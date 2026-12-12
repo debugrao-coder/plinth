@@ -6,11 +6,11 @@ use crate::convert::destination;
 use crate::epub;
 use crate::markdown::from_html::from_html;
 
-use super::feishu::import_docx_entry;
+use super::feishu::{import_docx_entry, import_docxml_entry};
 use super::localize::{fence_marker, map_markdown_links};
 use super::source::{
     SourceTree, decode_text, dir_of_posix, ext_lower, file_name_posix, is_docx_path,
-    is_markdown_path, join_posix, resolve_source_target, stem_posix,
+    is_docxml_entry, is_markdown_path, join_posix, resolve_source_target, stem_posix,
 };
 use super::{
     ImportOptions, ImportPlan, ImportSource, ImportWarning, relative_posix_path,
@@ -38,6 +38,16 @@ pub(crate) fn convert(
                 assets_dir,
                 &mut used_docs,
                 &mut used_assets,
+                &mut plan,
+            );
+            continue;
+        }
+        if is_docxml_entry(old_rel, bytes) {
+            import_docxml_entry(
+                (old_rel, bytes),
+                tree,
+                assets_dir,
+                (&mut used_docs, &mut used_assets, &mut copied_sources),
                 &mut plan,
             );
             continue;

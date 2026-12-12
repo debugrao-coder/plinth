@@ -27,6 +27,10 @@ pub enum TabSurface<'a> {
     JsonPreview,
     /// Standalone Mermaid diagram preview.
     MermaidPreview,
+    /// 由系统 WebView 执行的 HTML 网页预览。
+    HtmlPreview,
+    /// Interactive Obsidian Bases database view (`.base`).
+    BasePreview,
     /// 并排或单栏差异视图。
     Diff,
     /// 正在后台读取中的占位标签。
@@ -62,6 +66,9 @@ impl Document {
                 workbook: self.unsupported.is_some(),
             };
         }
+        if self.web_preview && !self.pending {
+            return TabSurface::HtmlPreview;
+        }
         if self.preview_kind() == Some(PreviewKind::Markdown)
             && self.preview_mode() == PreviewMode::Preview
         {
@@ -71,6 +78,7 @@ impl Document {
             match self.preview_kind() {
                 Some(PreviewKind::Json) => return TabSurface::JsonPreview,
                 Some(PreviewKind::Mermaid) => return TabSurface::MermaidPreview,
+                Some(PreviewKind::Base) => return TabSurface::BasePreview,
                 _ => {}
             }
         }
@@ -103,6 +111,7 @@ impl Document {
             && (self.table.is_none() || self.split)
             && !self.rendered
             && !self.diagram_preview
+            && !self.web_preview
             && self.diff.is_none()
             && self.reading.is_none()
     }
@@ -138,6 +147,7 @@ impl Document {
         self.picture.is_some()
             || self.rendered
             || self.diagram_preview
+            || self.web_preview
             || (self.table.is_some() && !self.split)
     }
 
@@ -178,6 +188,7 @@ impl Document {
             self.picture = None;
             self.rendered = false;
             self.diagram_preview = false;
+            self.web_preview = false;
             self.readonly = self.readonly_before_preview;
         }
         // 表格在只看预览和分栏时都有，换显示方式时一律重新读。
@@ -195,7 +206,10 @@ impl Document {
                 PreviewKind::Svg => self.picture = Some(PictureState::Loading),
                 PreviewKind::Markdown => self.rendered = true,
                 PreviewKind::Table => self.table = Some(TableView::loading(self.revision)),
-                PreviewKind::Json | PreviewKind::Mermaid => self.diagram_preview = true,
+                PreviewKind::Json | PreviewKind::Mermaid | PreviewKind::Base => {
+                    self.diagram_preview = true
+                }
+                PreviewKind::Html => self.web_preview = true,
             }
         }
         true
@@ -346,5 +360,28 @@ mod tests {
             binary.tab_surface(),
             TabSurface::Unsupported(Unsupported::Binary(128))
         ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn html_preview_supports_split_and_full_surface() {
+        let mut doc = Document::from_text(DocumentId(9), "<main>预览</main>");
+        doc.set_language("index.html");
+        assert_eq!(doc.preview_kind(), Some(PreviewKind::Html));
+        assert!(doc.set_preview_mode(PreviewMode::Split));
+        assert_eq!(doc.preview_mode(), PreviewMode::Split);
+        assert!(doc.shows_text());
+        assert!(matches!(doc.tab_surface(), TabSurface::Text));
+
+        assert!(doc.set_preview_mode(PreviewMode::Preview));
+        assert_eq!(doc.preview_mode(), PreviewMode::Preview);
+        assert!(!doc.shows_text());
+        assert!(matches!(doc.tab_surface(), TabSurface::HtmlPreview));
+        assert!(doc.readonly);
+
+        assert!(doc.set_preview_mode(PreviewMode::Source));
+        assert!(doc.shows_text());
+        assert!(!doc.readonly);
+        assert!(matches!(doc.tab_surface(), TabSurface::Text));
     }
 }

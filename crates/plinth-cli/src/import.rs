@@ -110,7 +110,7 @@ fn parse_source(raw: &str) -> Result<ImportSource> {
         "auto" => Ok(ImportSource::Auto),
         "markdown" | "md" => Ok(ImportSource::Markdown),
         "notion" => Ok(ImportSource::Notion),
-        "feishu" | "lark" => Ok(ImportSource::Feishu),
+        "feishu" | "lark" | "docxml" | "quiet" => Ok(ImportSource::Feishu),
         "docx" | "word" => Ok(ImportSource::Docx),
         "html" | "htm" => Ok(ImportSource::Html),
         "epub" => Ok(ImportSource::Epub),

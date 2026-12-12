@@ -1,6 +1,5 @@
 //! 设置中「扩展 (Beta)」页的几何计算：概览工具条、已安装扩展卡片与启停开关位置。
 
-use plinth_ext::Tier;
 use plinth_i18n::t;
 use plinth_render::{FontKind, Rect};
 
@@ -10,6 +9,7 @@ use super::{
     Setting, SettingsPart, wrap_text,
 };
 use crate::app::App;
+use crate::extensions::Tier;
 
 const PILL_H: f32 = 20.0;
 const ACTION_BTN_H: f32 = 26.0;

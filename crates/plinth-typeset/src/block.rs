@@ -165,10 +165,7 @@ impl Cx<'_, '_> {
             ),
         };
         let inner = self.style.quote_indent.map_or_else(
-            || {
-                x + if has_bar { bar } else { 0.0 }
-                    + if alert.is_some() { base * 0.85 } else { base }
-            },
+            || x + if has_bar { bar } else { 0.0 } + base * 0.75,
             |indent| x + indent,
         );
         let room = (width - (inner - x) - pad_x).max(1.0);
@@ -356,7 +353,7 @@ impl Cx<'_, '_> {
         }
         let para = self.body_para(env);
         let open = open != self.toggled.contains(&id);
-        let indent = (base * 1.25).round();
+        let indent = (base * self.style.list_indent.unwrap_or(1.5)).round();
         let flow = self.flow(summary, x + indent, y, width - indent, para, &mut out.items);
         let arrow = if open { "▾" } else { "▸" };
         out.items
@@ -371,7 +368,7 @@ impl Cx<'_, '_> {
             return flow;
         }
         let top = y + flow.height + base * 0.5;
-        let inner = self.blocks(blocks, x, top, width, env, out);
+        let inner = self.blocks(blocks, x + indent, top, (width - indent).max(1.0), env, out);
         Flow {
             height: top + inner.height - y,
             first_baseline: flow.first_baseline,
@@ -405,7 +402,7 @@ impl Cx<'_, '_> {
     ) {
         let base = self.base;
         let mid = baseline.map_or(top + base * 0.75, |b| b - base * 0.35);
-        let cx = content_x - base * 0.75;
+        let cx = content_x - base * 0.95;
         let color = self.colors.elements.list_marker.unwrap_or(env.color);
         let draw_dot = |out: &mut Vec<Item>, r: f32| {
             out.push(Item::Fill {
@@ -682,6 +679,38 @@ pub(crate) fn first_block_source(blocks: &[Block]) -> Option<usize> {
         }
     }
     None
+}
+
+/// 当实时编辑的原文切片确实包含列表标记（例如光标落在了 `|2. two` 或 `|- item` 上）时返回
+/// `true`，此时由原文负责展示列表记号并跳过外侧渲染的圆点/序号；若列表项正文以 `**`、`*`、
+/// `` ` `` 等行内格式开头导致 `raw.leaf.start < inline.source`，只要原文切片本身不以对应列表
+/// 记号开头，仍返回 `false` 以保留外侧列表标记。
+pub(crate) fn raw_shows_list_marker(raw: &crate::Raw, blocks: &[Block], ordered: bool) -> bool {
+    let Some(body_start) = first_block_source(blocks) else {
+        return false;
+    };
+    if raw.leaf.start >= body_start {
+        return false;
+    }
+    let Some(slice) = raw.block.get(raw.leaf.clone()) else {
+        return false;
+    };
+    let trimmed = slice.trim_start_matches([' ', '\t']);
+    let bytes = trimmed.as_bytes();
+    if ordered {
+        let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+        if !(1..=9).contains(&digits) {
+            return false;
+        }
+        matches!(bytes.get(digits), Some(b'.' | b')'))
+            && matches!(
+                bytes.get(digits + 1),
+                None | Some(b' ' | b'\t' | b'\n' | b'\r')
+            )
+    } else {
+        matches!(bytes.first(), Some(b'-' | b'*' | b'+'))
+            && matches!(bytes.get(1), None | Some(b' ' | b'\t' | b'\n' | b'\r'))
+    }
 }
 
 /// 对 [`Inline`] 的可视内容（不含原文偏移与源码映射）计算轻量 FNV-1a 哈希。

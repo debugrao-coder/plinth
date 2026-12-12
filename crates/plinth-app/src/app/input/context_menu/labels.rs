@@ -15,7 +15,9 @@ impl App {
             MenuCommand::Reveal if workspace_menu && cfg!(target_os = "macos") => {
                 MenuLabel::plain(t!("workspace-show-in-finder"))
             }
-            MenuCommand::NewFolder | MenuCommand::NewFile if workspace_menu => {
+            MenuCommand::NewFolder | MenuCommand::NewFile | MenuCommand::NewBase
+                if workspace_menu =>
+            {
                 MenuLabel::plain(command.label().trim_end_matches('…'))
             }
             MenuCommand::CopyPath
@@ -57,7 +59,8 @@ impl App {
                 };
                 MenuLabel::plain(label)
             }
-            MenuCommand::SwitchNotebookWorkspace(i) => {
+            MenuCommand::SwitchNotebookWorkspace(i)
+            | MenuCommand::OpenNotebookWorkspaceInNewWindow(i) => {
                 let Some(MenuTarget::NotebookWorkspaces { roots, .. }) =
                     self.overlays.context_menu.as_ref().map(|menu| &menu.target)
                 else {
@@ -133,6 +136,18 @@ impl App {
                 let title = self.export_preset_label(index);
                 MenuLabel::plain(title.as_ref())
             }
+            MenuCommand::DefaultFileLocationPreset(index) => {
+                if let Some((name, path)) = self.default_file_location_options().get(index) {
+                    MenuLabel {
+                        title: name.clone(),
+                        detail: None,
+                        subtitle: None,
+                        tooltip: Some(crate::system::abbreviate_home(path)),
+                    }
+                } else {
+                    MenuLabel::plain("")
+                }
+            }
             MenuCommand::SettingsExternalLocale(index) => {
                 let title = self
                     .extensions
@@ -152,6 +167,14 @@ impl App {
                 MenuLabel::plain(title)
             }
             MenuCommand::OpenRecent(i) => self.recent_label(i),
+            MenuCommand::OpenFiles
+                if matches!(
+                    self.overlays.context_menu.as_ref().map(|m| &m.target),
+                    Some(MenuTarget::RecentFolder(_) | MenuTarget::SyncFolder(_))
+                ) =>
+            {
+                MenuLabel::plain(t!("cmd-open-selected"))
+            }
             MenuCommand::GroupFolder(i, j) => self.group_folder_label(i, j),
             MenuCommand::ShowTab(i) => self.tab_list_label(i),
             MenuCommand::TerminalDock => {
@@ -233,12 +256,29 @@ impl App {
                     tooltip: None,
                 }
             }
+            MenuCommand::OpenRecentInNewWindow(_)
+                if matches!(
+                    self.overlays.context_menu.as_ref().map(|m| &m.target),
+                    Some(MenuTarget::RecentFolder(_))
+                ) =>
+            {
+                MenuLabel::plain(t!("menu-open-in-new-window"))
+            }
             MenuCommand::OpenRecentInNewWindow(i) => {
                 let label = self.recent_label(i);
                 MenuLabel {
                     title: t!("menu-open-recent-in-new-window", name = &label.title),
                     ..label
                 }
+            }
+            MenuCommand::BaseGroupProperty(i) => {
+                let value = match self.overlays.context_menu.as_ref().map(|m| &m.target) {
+                    Some(MenuTarget::Base(menu)) => {
+                        menu.note_keys.get(i).map_or("", String::as_str)
+                    }
+                    _ => "",
+                };
+                MenuLabel::plain(value)
             }
             _ => MenuLabel::plain(command.label()),
         }

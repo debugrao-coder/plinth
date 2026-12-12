@@ -116,6 +116,7 @@ impl App {
         self.place_terminal_button();
         self.place_panes();
         self.place_editor_parts();
+        self.sync_html_preview();
         // 依附于触发位置的浮层在终端、窗格都排好以后再放。
         self.place_places();
         self.place_property_picker();
@@ -242,9 +243,9 @@ impl App {
         let (tabs, w) = (l.tabs, full * share);
         l.preview = Rect::new(
             tabs.right() - w,
-            tabs.y + (tabs.h - BUTTON) / 2.0,
+            tabs.y + (tabs.h - TAB_HEIGHT) / 2.0,
             w,
-            BUTTON,
+            TAB_HEIGHT,
         );
         l.tabs.w -= (full + TAB_GAP) * share;
     }

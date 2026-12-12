@@ -611,22 +611,11 @@ impl App {
         }
     }
 
-    fn block_conversion_popup(&self) -> bool {
-        matches!(
-            self.overlays.context_menu.as_ref().map(|menu| &menu.target),
-            Some(MenuTarget::BlockHandle { .. })
-        )
-    }
-
     /// 鼠标移到 `(x, y)`；窗口内的菜单打开时返回 `true`，此时只有菜单响应悬停。
     pub(in crate::app) fn popup_mouse_move(&mut self, x: f32, y: f32) -> bool {
-        let block_conversion = self.block_conversion_popup();
         let Some(popup) = self.popup_mut() else {
             return false;
         };
-        if block_conversion && popup.hit(x, y).is_none() {
-            return false;
-        }
         let before_len = popup.levels.len();
         let before_hover: Vec<(Option<usize>, Option<usize>)> =
             popup.levels.iter().map(|l| (l.parent, l.hover)).collect();
@@ -661,18 +650,11 @@ impl App {
     /// 交给下面；右键点在菜单外面时先关掉菜单，再把事件交给下面，在新的位置弹出那里的菜单。
     pub(in crate::app) fn popup_mouse_down(&mut self, button: MouseButton) -> bool {
         let (x, y) = self.pointer.mouse;
-        let block_conversion = self.block_conversion_popup();
-        let shift = self.pointer.modifiers.shift_key();
         let Some(popup) = self.popup_mut() else {
             return false;
         };
-        if ((button == MouseButton::Right || block_conversion) && popup.hit(x, y).is_none())
-            || (block_conversion && button == MouseButton::Left && shift)
-        {
+        if button == MouseButton::Right && popup.hit(x, y).is_none() {
             self.dismiss_popup();
-            if block_conversion {
-                self.update_block_hover(x, y);
-            }
             return false;
         }
         let outcome = match popup.hit(x, y) {
@@ -748,16 +730,6 @@ impl App {
         let shortcut = mods.control_key()
             || mods.super_key()
             || (!cfg!(target_os = "macos") && mods.alt_key());
-        if self.block_conversion_popup()
-            && (shortcut
-                || !matches!(
-                    key,
-                    Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::Enter)
-                ))
-        {
-            self.dismiss_popup();
-            return false;
-        }
         let Some(popup) = self.popup_mut() else {
             return false;
         };
@@ -854,10 +826,14 @@ impl App {
     pub(in crate::app) fn menu_checked(&self, command: MenuCommand) -> bool {
         if let MenuCommand::NotebookNameOrder(reverse) = command {
             return !self.panels.sidebar.sort_by_modified
+                && !self.panels.sidebar.manual_sort
                 && self.panels.sidebar.reverse_name_order == reverse;
         }
         if command == MenuCommand::TreeModifiedOrder {
-            return self.panels.sidebar.sort_by_modified;
+            return !self.panels.sidebar.manual_sort && self.panels.sidebar.sort_by_modified;
+        }
+        if command == MenuCommand::TreeManualOrder {
+            return self.panels.sidebar.manual_sort;
         }
         if command == MenuCommand::NotebookShowHidden {
             return self.panels.sidebar.show_hidden_files;
@@ -908,11 +884,33 @@ impl App {
         if command == MenuCommand::MarkdownLineNumbers {
             return self.markdown_line_numbers_on();
         }
+        if command == MenuCommand::MarkdownCodeLineNumbers {
+            return self.markdown_code_line_numbers_on();
+        }
         if command == MenuCommand::ToggleAttribution {
             return self.editor.active().map_or_else(
                 || self.attribution_enabled(),
                 |d| self.attribution_highlights_visible(d.id),
             );
+        }
+        if let Some(MenuTarget::Base(menu)) = self.overlays.context_menu.as_ref().map(|m| &m.target)
+        {
+            use plinth_preview::base::SortDir;
+            return match command {
+                MenuCommand::BaseSortAsc => menu.active_sort == Some(SortDir::Asc),
+                MenuCommand::BaseSortDesc => menu.active_sort == Some(SortDir::Desc),
+                MenuCommand::BaseGroupClear => menu.active_group.is_none(),
+                MenuCommand::BaseGroupColumn => {
+                    !menu.col_key.is_empty()
+                        && menu.active_group.as_deref() == Some(menu.col_key.as_str())
+                }
+                MenuCommand::BaseGroupProperty(i) => {
+                    menu.note_keys.get(i).is_some()
+                        && menu.note_keys.get(i) == menu.active_group.as_ref()
+                }
+                MenuCommand::BaseSummary(op) => menu.active_summary == op,
+                _ => false,
+            };
         }
 
         // 状态栏的缩进、行尾、编码、语言菜单：当前使用的那一种。
@@ -922,6 +920,8 @@ impl App {
                     MenuTarget::Indent(id)
                     | MenuTarget::LineEnding(id)
                     | MenuTarget::Encoding(id)
+                    | MenuTarget::ReopenEncoding(id)
+                    | MenuTarget::SaveEncoding(id)
                     | MenuTarget::Language(id),
                 ..
             }) => self.editor.document(*id),
@@ -956,9 +956,44 @@ impl App {
                 plinth_config::RenderWhitespace::ALL.get(i)
                     == Some(&self.config.render_whitespace.unwrap_or_default())
             }
+            MenuCommand::StartupBehavior(i) => {
+                plinth_config::StartupBehavior::ALL.get(i)
+                    == Some(&self.config.effective_startup_behavior())
+            }
+            MenuCommand::DefaultFileLocationNone => self
+                .config
+                .default_file_location
+                .as_deref()
+                .is_none_or(|p| p.trim().is_empty()),
+            MenuCommand::DefaultFileLocationPreset(i) => self
+                .config
+                .default_file_location
+                .as_deref()
+                .filter(|p| !p.trim().is_empty())
+                .zip(self.default_file_location_options().get(i))
+                .is_some_and(|(current, (_, option_path))| {
+                    let current_path = Path::new(current);
+                    current_path == option_path.as_path()
+                        || plinth_config::files::canonicalize(current_path)
+                            .ok()
+                            .zip(plinth_config::files::canonicalize(option_path).ok())
+                            .is_some_and(|(a, b)| a == b)
+                }),
             MenuCommand::DropFolder(i) => {
                 plinth_config::FolderDrop::ALL.get(i)
                     == Some(&self.config.drop_folder.unwrap_or_default())
+            }
+            MenuCommand::MarkdownDropFileAction(i) => {
+                plinth_config::DropFileAction::ALL.get(i)
+                    == Some(&self.config.markdown_drop_file_action.unwrap_or_default())
+            }
+            MenuCommand::DefaultLineEnding(i) => {
+                plinth_config::DefaultEol::ALL.get(i)
+                    == Some(&self.config.default_line_ending.unwrap_or_default())
+            }
+            MenuCommand::FilesVisibility(i) => {
+                plinth_config::FileTreeVisibility::ALL.get(i)
+                    == Some(&self.config.files_visibility.unwrap_or_default())
             }
             MenuCommand::SettingsLanguage(choice) => {
                 (!self.extensions_enabled()
@@ -1179,7 +1214,8 @@ impl App {
             }
             MenuCommand::OpenGroup(_) => Some(MenuIcon::Folders),
             MenuCommand::GroupFolder(..) => Some(MenuIcon::Folder),
-            MenuCommand::SwitchNotebookWorkspace(i) => {
+            MenuCommand::SwitchNotebookWorkspace(i)
+            | MenuCommand::OpenNotebookWorkspaceInNewWindow(i) => {
                 Some(MenuIcon::NotebookFolder { current: i == 0 })
             }
             MenuCommand::NotebookCloud => Some(MenuIcon::ICloud),

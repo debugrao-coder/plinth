@@ -154,6 +154,18 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         })
         .flatten()
         .filter(|(a, b)| a < b);
+    let drag_paint = block_handles::prepare(
+        app,
+        frame,
+        &parsed,
+        &laid,
+        motion.as_ref(),
+        area,
+        left,
+        origin_y,
+        live_caret,
+        live_selection,
+    );
     let selection_color = if app.focus == Focus::Editor && app.window.focused {
         p.selection
     } else {
@@ -212,6 +224,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
             laid: &laid,
             md,
             motion: motion.as_ref(),
+            drag_paint: drag_paint.as_ref(),
             search,
             selection,
             live_selection,

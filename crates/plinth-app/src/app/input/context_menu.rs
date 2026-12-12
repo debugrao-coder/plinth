@@ -30,6 +30,7 @@ pub(crate) use popup::{
     CHECK_COLUMN, ICON_COLUMN, MenuIcon, POPUP_PAD, POPUP_TEXT_X, PopupLevel, PopupMenu, PopupRow,
     folder_rows,
 };
+pub(crate) use run::TrashOutcome;
 
 const NOTEBOOK_MENU_WIDTH: f32 = 268.0;
 
@@ -104,6 +105,7 @@ pub enum MenuButton {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuCommand {
     NewFile,
+    NewBase,
     NewFolder,
     /// 把一个目录加为窗口的附加目录。
     AddFolder,
@@ -115,8 +117,11 @@ pub enum MenuCommand {
     NotebookOutline,
     NotebookNameOrder(bool),
     TreeModifiedOrder,
+    TreeManualOrder,
     NotebookShowHidden,
     SwitchNotebookWorkspace(usize),
+    /// 工作区切换菜单：在新窗口中打开第 `.0` 个工作区。
+    OpenNotebookWorkspaceInNewWindow(usize),
     NotebookTypora,
     /// 从窗口中移除附加的目录，不改动磁盘上的内容。
     RemoveFolder,
@@ -142,6 +147,10 @@ pub enum MenuCommand {
     OpenFiles,
     /// 在新标签页中打开文件树中的选中文件。
     OpenInNewTab,
+    /// 在新窗口中打开文件或目录。
+    OpenInNewWindow,
+    /// 将当前或选中的标签移到新窗口。
+    MoveTabToWindow,
     /// 文件树里正好选中两个文件时：并排比较它们。
     CompareFiles,
     Close,
@@ -204,9 +213,28 @@ pub enum MenuCommand {
     /// 设置中「空白符」菜单的一项，参数为
     /// [`RenderWhitespace::ALL`](plinth_config::RenderWhitespace::ALL) 中的序号（从 0 起）。
     Whitespace(usize),
+    /// 设置中「启动选项」菜单的一项，参数为
+    /// [`StartupBehavior::ALL`](plinth_config::StartupBehavior::ALL) 中的序号（从 0 起）。
+    StartupBehavior(usize),
+    /// 设置中「默认文件位置」菜单的「无」。
+    DefaultFileLocationNone,
+    /// 设置中「默认文件位置」菜单中的预设目录（下标指向 `App::default_file_location_options`）。
+    DefaultFileLocationPreset(usize),
+    /// 设置中「默认文件位置」菜单的「选择文件夹…」。
+    #[cfg(not(target_arch = "wasm32"))]
+    DefaultFileLocationChoose,
     /// 设置中「拖入目录」菜单的一项，参数为
     /// [`FolderDrop::ALL`](plinth_config::FolderDrop::ALL) 中的序号（从 0 起）。
     DropFolder(usize),
+    /// 设置中「向正文拖入普通文件」菜单的一项，参数为
+    /// [`DropFileAction::ALL`](plinth_config::DropFileAction::ALL) 中的序号（从 0 起）。
+    MarkdownDropFileAction(usize),
+    /// 设置中「默认换行符」菜单的一项，参数为
+    /// [`DefaultEol::ALL`](plinth_config::DefaultEol::ALL) 中的序号（从 0 起）。
+    DefaultLineEnding(usize),
+    /// 设置中「文件树可见性」菜单的一项，参数为
+    /// [`FileTreeVisibility::ALL`](plinth_config::FileTreeVisibility::ALL) 中的序号（从 0 起）。
+    FilesVisibility(usize),
     /// 设置中「同步冲突策略」菜单的一项，参数为
     /// [`SyncConflictPolicy::ALL`](plinth_config::SyncConflictPolicy::ALL) 中的序号（从 0 起）。
     SyncConflictPolicy(usize),
@@ -307,6 +335,8 @@ pub enum MenuCommand {
     /// Markdown 预览：把光标放到右键点中的字在原文中的位置，切回文字（只看预览时改为分栏）。
     /// Markdown 预览：显示行号（显示时打勾）。
     MarkdownLineNumbers,
+    /// Markdown 代码块：显示行号和分隔线（显示时打勾）。
+    MarkdownCodeLineNumbers,
     /// 终端：查找。
     TerminalFind,
     /// 终端：清屏和回滚缓冲。
@@ -345,8 +375,10 @@ pub enum MenuCommand {
     /// 可编辑的预览：粘贴为纯文本。
     PastePlain,
     CopyMarkdown,
+    CopyRichText,
+    CopyPlainText,
+    CopyHtml,
     EditProperty,
-    BlockConvert(plinth_richtext::commands::BlockConversion),
     PropertyExportYaml,
     PropertyImportYaml,
     PropertyType(plinth_preview::markdown::properties::Kind),
@@ -382,6 +414,20 @@ pub enum MenuCommand {
     OpenLink(&'static str, &'static str),
     /// 桌面主菜单里的全屏切换。
     ToggleFullscreen,
+    /// `.base` 数据库表头菜单：升序排序。
+    BaseSortAsc,
+    /// `.base` 数据库表头菜单：降序排序。
+    BaseSortDesc,
+    /// `.base` 数据库表头菜单：清除排序。
+    BaseSortClear,
+    /// `.base` 数据库表头菜单：按当前列分组。
+    BaseGroupColumn,
+    /// `.base` 数据库菜单：不分组。
+    BaseGroupClear,
+    /// `.base` 数据库「分组」菜单中第 `i` 个属性。
+    BaseGroupProperty(usize),
+    /// `.base` 数据库表头「汇总」子菜单选项。
+    BaseSummary(Option<plinth_preview::base::SummaryOp>),
 }
 
 /// 行尾菜单中可列出的行尾；CR 只在文件本来就是 CR 时才列出。
@@ -395,6 +441,7 @@ impl MenuCommand {
     pub fn label(self) -> &'static str {
         match self {
             MenuCommand::NewFile => t!("menu-new-file"),
+            MenuCommand::NewBase => t!("menu-new-base"),
             MenuCommand::NewFolder => t!("menu-new-folder"),
             MenuCommand::AddFolder => t!("cmd-add-folder"),
             MenuCommand::AddNotebookWorkspace => t!("workspace-add-notebook"),
@@ -406,8 +453,10 @@ impl MenuCommand {
             MenuCommand::NotebookNameOrder(false) => t!("workspace-tree-name-ascending"),
             MenuCommand::NotebookNameOrder(true) => t!("workspace-tree-name-descending"),
             MenuCommand::TreeModifiedOrder => t!("workspace-tree-modified-order"),
+            MenuCommand::TreeManualOrder => t!("workspace-tree-manual-order"),
             MenuCommand::NotebookShowHidden => t!("workspace-tree-show-hidden"),
-            MenuCommand::SwitchNotebookWorkspace(_) => "",
+            MenuCommand::SwitchNotebookWorkspace(_)
+            | MenuCommand::OpenNotebookWorkspaceInNewWindow(_) => "",
             MenuCommand::NotebookTypora => t!("workspace-open-in-typora"),
             MenuCommand::RemoveFolder => t!("menu-remove-folder"),
             MenuCommand::RenameGroup => t!("menu-rename-group"),
@@ -434,6 +483,8 @@ impl MenuCommand {
             MenuCommand::CloseLeft => t!("menu-close-tabs-left"),
             MenuCommand::OpenFiles => t!("cmd-open-selected"),
             MenuCommand::OpenInNewTab => t!("cmd-open-in-new-tab"),
+            MenuCommand::OpenInNewWindow => t!("menu-open-in-new-window"),
+            MenuCommand::MoveTabToWindow => t!("cmd-move-tab-to-window"),
             MenuCommand::CompareFiles => t!("menu-compare-selected"),
             MenuCommand::CloseSaved => t!("menu-close-saved-tabs"),
             MenuCommand::ReadOnly(true) => t!("menu-set-read-only"),
@@ -469,6 +520,7 @@ impl MenuCommand {
             MenuCommand::TreeLocate => t!("menu-tree-locate"),
             MenuCommand::SelectAll => t!("cmd-select-all"),
             MenuCommand::MarkdownLineNumbers => t!("menu-markdown-line-numbers"),
+            MenuCommand::MarkdownCodeLineNumbers => t!("menu-markdown-code-line-numbers"),
             MenuCommand::TerminalFind => t!("cmd-find"),
             MenuCommand::TerminalClear => t!("menu-terminal-clear"),
             MenuCommand::TerminalMaximize => t!("menu-terminal-maximize"),
@@ -512,9 +564,25 @@ impl MenuCommand {
             MenuCommand::Whitespace(i) => plinth_config::RenderWhitespace::ALL
                 .get(i)
                 .map_or("", |&choice| crate::layout::whitespace_label(choice)),
+            MenuCommand::StartupBehavior(i) => plinth_config::StartupBehavior::ALL
+                .get(i)
+                .map_or("", |&choice| crate::layout::startup_behavior_label(choice)),
+            MenuCommand::DefaultFileLocationNone => t!("settings-default-file-location-none"),
+            MenuCommand::DefaultFileLocationPreset(_) => "",
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuCommand::DefaultFileLocationChoose => t!("settings-default-file-location-choose"),
             MenuCommand::DropFolder(i) => plinth_config::FolderDrop::ALL
                 .get(i)
                 .map_or("", |&choice| crate::layout::drop_folder_label(choice)),
+            MenuCommand::MarkdownDropFileAction(i) => plinth_config::DropFileAction::ALL
+                .get(i)
+                .map_or("", |&choice| crate::layout::drop_file_action_label(choice)),
+            MenuCommand::DefaultLineEnding(i) => plinth_config::DefaultEol::ALL
+                .get(i)
+                .map_or("", |&choice| crate::layout::default_eol_label(choice)),
+            MenuCommand::FilesVisibility(i) => plinth_config::FileTreeVisibility::ALL
+                .get(i)
+                .map_or("", |&choice| crate::layout::files_visibility_label(choice)),
             MenuCommand::SettingsLanguage(choice) => crate::layout::language_label(choice),
             MenuCommand::SettingsExternalLocale(_) => "",
             MenuCommand::OpenFolderMode(choice) => crate::layout::open_folder_label(choice),
@@ -566,6 +634,9 @@ impl MenuCommand {
             MenuCommand::NewWindow => t!("cmd-new-window"),
             MenuCommand::PastePlain => t!("menu-paste-plain"),
             MenuCommand::CopyMarkdown => t!("cmd-markdown-copy"),
+            MenuCommand::CopyRichText => t!("cmd-markdown-copy-rich"),
+            MenuCommand::CopyPlainText => t!("cmd-markdown-copy-plain"),
+            MenuCommand::CopyHtml => t!("cmd-markdown-copy-html"),
             MenuCommand::PasteAsAi => t!("menu-paste-as-ai"),
             MenuCommand::PasteEditsFromAi => t!("menu-paste-edits-from-ai"),
             MenuCommand::MarkSelectionAsAi => t!("menu-mark-as-ai"),
@@ -577,23 +648,6 @@ impl MenuCommand {
             MenuCommand::OpenLink(title, _) => title,
             MenuCommand::ToggleFullscreen => t!("menu-fullscreen"),
             MenuCommand::EditProperty => t!("properties-edit"),
-            MenuCommand::BlockConvert(kind) => {
-                use plinth_richtext::commands::BlockConversion::*;
-                match kind {
-                    Paragraph => t!("preview-convert-paragraph"),
-                    Heading(1) => t!("preview-slash-heading-1"),
-                    Heading(2) => t!("preview-slash-heading-2"),
-                    Heading(3) => t!("preview-slash-heading-3"),
-                    Heading(4) => t!("preview-convert-heading-4"),
-                    Heading(5) => t!("preview-convert-heading-5"),
-                    Heading(_) => t!("preview-convert-heading-6"),
-                    Bullet => t!("preview-slash-bullet"),
-                    Ordered => t!("preview-slash-ordered"),
-                    Task => t!("preview-slash-task"),
-                    Quote => t!("preview-slash-quote"),
-                    Callout => t!("preview-slash-callout"),
-                }
-            }
             MenuCommand::PropertyType(kind) => {
                 crate::app::preview::markdown::properties::kind_label(kind)
             }
@@ -649,6 +703,30 @@ impl MenuCommand {
             MenuCommand::UseLanguage(i) => plinth_syntax::languages().get(i).map_or("", |l| l.name),
             MenuCommand::UsePlainText => plinth_syntax::detect("").name,
             MenuCommand::DetectLanguage => t!("menu-detect-language"),
+            MenuCommand::BaseSortAsc => t!("base-sort-asc"),
+            MenuCommand::BaseSortDesc => t!("base-sort-desc"),
+            MenuCommand::BaseSortClear => t!("base-sort-clear"),
+            MenuCommand::BaseGroupColumn => t!("base-group-by"),
+            MenuCommand::BaseGroupClear => t!("base-group-none"),
+            MenuCommand::BaseGroupProperty(_) => "",
+            MenuCommand::BaseSummary(None) => t!("base-summary-none"),
+            MenuCommand::BaseSummary(Some(op)) => {
+                use plinth_preview::base::SummaryOp;
+                match op {
+                    SummaryOp::Count => t!("base-summary-count"),
+                    SummaryOp::Empty => t!("base-summary-empty"),
+                    SummaryOp::Filled => t!("base-summary-filled"),
+                    SummaryOp::Unique => t!("base-summary-unique"),
+                    SummaryOp::Sum => t!("base-summary-sum"),
+                    SummaryOp::Average => t!("base-summary-average"),
+                    SummaryOp::Min => t!("base-summary-min"),
+                    SummaryOp::Max => t!("base-summary-max"),
+                    SummaryOp::Median => t!("base-summary-median"),
+                    SummaryOp::Range => t!("base-summary-range"),
+                    SummaryOp::Checked => t!("base-summary-checked"),
+                    SummaryOp::Unchecked => t!("base-summary-unchecked"),
+                }
+            }
         }
     }
 
@@ -663,6 +741,9 @@ impl MenuCommand {
             MenuCommand::CopyReference => Action::CopyReference,
             MenuCommand::Rename => Action::RenameFile,
             MenuCommand::CopyMarkdown => Action::MarkdownCopy,
+            MenuCommand::CopyRichText => Action::MarkdownCopyRich,
+            MenuCommand::CopyPlainText => Action::MarkdownCopyPlain,
+            MenuCommand::CopyHtml => Action::MarkdownCopyHtml,
             MenuCommand::Delete => Action::DeleteFile,
             MenuCommand::Close => Action::CloseTab,
             MenuCommand::CloseOthers => Action::CloseOtherTabs,
@@ -670,6 +751,7 @@ impl MenuCommand {
             MenuCommand::SplitDown => Action::SplitDown,
             MenuCommand::MoveToSplitRight => Action::MoveToSplitRight,
             MenuCommand::MoveToSplitDown => Action::MoveToSplitDown,
+            MenuCommand::MoveTabToWindow => Action::MoveTabToWindow,
             MenuCommand::ReadOnly(_) => Action::ToggleReadOnly,
             MenuCommand::ReadOnlyAll(_) => Action::ToggleReadOnlyAll,
             MenuCommand::CloseAll => Action::CloseAllTabs,
@@ -713,7 +795,7 @@ impl MenuCommand {
     pub fn shortcut(self, context: Context) -> Option<Stroke> {
         // 右键菜单中的「新建文件…」是在点中的目录里新建，与 `⌘N` 新建未命名文档不同，
         // 因此不显示快捷键。
-        if self == MenuCommand::NewFile {
+        if matches!(self, MenuCommand::NewFile | MenuCommand::NewBase) {
             return None;
         }
         // 终端里的复制、粘贴与查找另有终端的命令和键。
@@ -766,12 +848,6 @@ pub enum MenuTarget {
     Markdown,
     /// An image opened in its own tab.
     Picture(PathBuf),
-    /// 实时块手柄转换菜单，绑定打开时的文档版本。
-    BlockHandle {
-        doc: DocumentId,
-        revision: u64,
-        unit: plinth_preview::markdown::blocks::BlockUnit,
-    },
     /// 实时表格边缘控件弹出的菜单，绑定打开时的文档与版本号。
     TableHandle {
         doc: DocumentId,
@@ -788,8 +864,18 @@ pub enum MenuTarget {
     Project,
     /// 设置的编辑器页中的「空白符」。
     Whitespace,
-    /// 设置的编辑器页中的「拖入目录」。
+    /// 设置的工作区页中的「启动选项」。
+    StartupBehavior,
+    /// 设置的工作区页中的「默认文件位置」。
+    DefaultFileLocation,
+    /// 设置的工作区页中的「拖入目录」。
     DropFolder,
+    /// 设置的工作区页中的「向正文拖入文件」。
+    MarkdownDropFileAction,
+    /// 设置的编辑器页中的「默认换行符」。
+    DefaultLineEnding,
+    /// 设置的工作区页中的「文件树可见性」。
+    FilesVisibility,
     /// 设置的「文件与同步」页中的「同步冲突策略」。
     SyncConflictPolicy,
     /// Active export preset dropdown in Import & Export settings.
@@ -836,6 +922,14 @@ pub enum MenuTarget {
     LineEnding(DocumentId),
     /// 状态栏中一个文档的编码。
     Encoding(DocumentId),
+    /// 命令/文件菜单触发：按指定编码重新打开文档。
+    ReopenEncoding(DocumentId),
+    /// 命令/文件菜单触发：按指定编码保存文档。
+    SaveEncoding(DocumentId),
+    /// 无工作区侧栏「最近打开」的一行右键菜单。
+    RecentFolder(usize),
+    /// 设置页「常用文件夹与同步」的一行右键菜单。
+    SyncFolder(usize),
     /// 状态栏中一个文档的只读标记。
     ReadOnly(DocumentId),
     /// 「快捷键」页中一个命令的一行。
@@ -859,6 +953,8 @@ pub enum MenuTarget {
     SearchResult(PathBuf, Option<usize>),
     /// 状态栏路径一段的目录菜单（没有系统菜单时，各行是文件和目录，见 `PopupRow::Entry`）。
     Folder,
+    /// Obsidian Bases (`.base`) 列标题或分组菜单。
+    Base(crate::app::preview::base::BaseMenu),
 }
 
 /// 菜单中的一行：一条命令（带是否可用），分隔线，或悬停时展开的子菜单。
@@ -907,7 +1003,7 @@ impl MenuEntry {
     }
 
     /// `entries`（含子菜单）中是否包含可用的 `command`。
-    fn offers(entries: &[MenuEntry], command: MenuCommand) -> bool {
+    pub(in crate::app) fn offers(entries: &[MenuEntry], command: MenuCommand) -> bool {
         entries.iter().any(|entry| match entry {
             MenuEntry::Item(c, enabled) | MenuEntry::Alternate(c, enabled) => {
                 *c == command && *enabled

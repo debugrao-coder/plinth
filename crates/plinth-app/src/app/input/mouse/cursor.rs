@@ -15,7 +15,10 @@ impl App {
         // 拖动文件树中的项或标签时没有悬停目标；文件树中高亮的是放置目标目录，而不是鼠标所在的行。
         match self.pointer.drag {
             Drag::Scrollbar { bar, .. } => return Hover::Scrollbar(bar),
-            _ if self.tree_dragging().is_some() || self.tab_dragging() => {
+            _ if self.tree_dragging().is_some()
+                || self.tab_dragging()
+                || self.library.card_drag.as_ref().is_some_and(|d| d.started) =>
+            {
                 return Hover::None;
             }
             _ => {}
@@ -39,6 +42,7 @@ impl App {
             Target::ResizeEdge(direction) => Hover::ResizeEdge(direction),
             Target::NoticeButton => Hover::NoticeButton,
             Target::Conflict(action) => Hover::ConflictButton(action),
+            Target::Deleted(action) => Hover::DeletedButton(action),
             Target::Picker
                 if let Some(&(_, part)) =
                     (self.hits.picker_parts.iter()).find(|(rect, _)| rect.contains(x, y)) =>
@@ -77,6 +81,7 @@ impl App {
             Target::FocusMode => Hover::FocusMode,
             Target::Library(target) => Hover::Library(target),
             Target::Json(target) => Hover::Json(target),
+            Target::Base(target) => Hover::Base(target),
             Target::NewTab => Hover::NewTab,
             Target::TabList => Hover::TabList,
             Target::Preview(mode) => Hover::Preview(mode),
@@ -262,13 +267,15 @@ impl App {
         {
             CursorIcon::ColResize
         } else if let Some(drag) = self.tree_dragging() {
-            // 鼠标在文件树内但放置没有效果（目标在被拖项自身之内，或被拖项已在该目录中）时显示
-            // 禁止图标；在文件树之外松开则不移动，显示普通箭头。
-            if drag.target.is_none() && self.layout.tree.contains(x, y) {
+            // 鼠标在文件树内但既不是跨目录目标也不是同目录排序时显示禁止图标；
+            // 在文件树之外松开则不移动，显示普通箭头。
+            if drag.target.is_none() && drag.reorder.is_none() && self.layout.tree.contains(x, y) {
                 CursorIcon::NotAllowed
             } else {
                 CursorIcon::Default
             }
+        } else if self.library.card_drag.as_ref().is_some_and(|d| d.started) {
+            CursorIcon::Grabbing
         } else if matches!(self.pointer.drag, Drag::OutlineDivider { .. })
             || self.pointer.hover == Hover::OutlineDivider
         {
@@ -300,6 +307,13 @@ impl App {
             match hit {
                 Target::Blank => CursorIcon::Default,
                 Target::Canvas => CursorIcon::Grab,
+                _ => CursorIcon::Pointer,
+            }
+        } else if let Hover::Base(hit) = self.pointer.hover {
+            use crate::app::preview::base::Target;
+            match hit {
+                Target::Body => CursorIcon::Default,
+                Target::Search | Target::CellEdit(..) => CursorIcon::Text,
                 _ => CursorIcon::Pointer,
             }
         } else if in_property_field {

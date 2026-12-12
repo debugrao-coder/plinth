@@ -1063,11 +1063,12 @@ fn web_pages_get_an_open_in_browser_button() {
     let mut app = app_with(&page, false);
     paint(&mut app);
 
-    // 网页：标签栏右端有一个按钮，标签栏让出该处；没有预览切换。
+    // 网页：标签栏右端有浏览器按钮和 HTML 预览切换，标签栏让出两处。
     let button = app.layout.browser;
     assert_eq!(button.w, crate::theme::BUTTON);
     assert!(app.layout.tabs.right() <= button.x);
-    assert_eq!(app.layout.preview.w, 0.0);
+    assert_eq!(app.layout.preview.w, crate::layout::PREVIEW_GROUP_W);
+    assert!(button.right() <= app.layout.preview.x);
     let at = (button.x + button.w / 2.0, button.y + button.h / 2.0);
     app.on_mouse_move(at.0, at.1);
     assert_eq!(app.pointer.hover, crate::app::Hover::Browser);
@@ -1095,7 +1096,10 @@ fn web_pages_get_an_open_in_browser_button() {
     assert!(app.browser_page().is_none());
     let now = app.layout.browser;
     assert!(now.w > 0.0 && now.w < button.w, "{now:?}");
-    assert_eq!(now.right(), button.right());
+    assert_eq!(
+        now.right(),
+        button.right() + crate::layout::PREVIEW_GROUP_W + TAB_GAP
+    );
     app.on_mouse_move(now.x + 2.0, now.y + 4.0);
     assert_ne!(app.pointer.hover, crate::app::Hover::Browser);
 

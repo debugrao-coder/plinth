@@ -25,10 +25,6 @@ impl App {
     /// 窗口里已经开着另一个目录时，按 `editor.openFolderInNewWindow` 在新窗口或此窗口打开；
     /// 没有设置时弹出提示框询问。其余情况同 [`Self::switch_folder`]。
     pub(in crate::app) fn open_folder(&mut self, path: &Path) {
-        if self.writing_workspace() {
-            self.switch_folder(path);
-            return;
-        }
         let target =
             plinth_config::files::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let other = self.editor.root().is_some_and(|root| root != target);
@@ -136,6 +132,12 @@ impl App {
     ///
     /// 不处理当前已打开的目录和标签，调用方须先完成这些处理。
     pub(crate) fn open_folder_now(&mut self, path: &Path) {
+        self.open_folder_now_with(path, true);
+    }
+
+    /// 立即打开目录 `path`，并按 `restore_saved_files` 决定是否重新打开上次已保存的标签。
+    pub(crate) fn open_folder_now_with(&mut self, path: &Path, restore_saved_files: bool) {
+        self.window.reopen_folder = None;
         if let Err(e) = self.editor.open_folder(path) {
             let name = plinth_editor::display_name(path);
             self.notify(
@@ -170,6 +172,19 @@ impl App {
             return;
         };
         let session = self.state.session_for(&root).cloned();
+        self.panels.sidebar.manual_sort = session.as_ref().is_some_and(|s| s.manual_sort);
+        self.panels.sidebar.manual_orders = session
+            .as_ref()
+            .map(|s| s.manual_orders.iter().cloned().collect())
+            .unwrap_or_default();
+        if self.panels.sidebar.manual_sort {
+            self.panels.sidebar.sort_by_modified = false;
+        }
+        let manual_sort = self.notebook_sidebar() && self.panels.sidebar.manual_sort;
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.set_manual_orders(self.panels.sidebar.manual_orders.clone());
+            ws.set_manual_sort(manual_sort);
+        }
         // 单独打开一组中的打开的目录时不恢复附加的目录，这一组仍记在会话里。
         let alone = self.disk.open_alone.take().is_some_and(|path| path == root);
         self.disk.solo = !self.notebook_sidebar()
@@ -189,10 +204,11 @@ impl App {
         if !library_tabs.is_empty() {
             self.close_documents(&library_tabs);
         }
-        let restored = restore_tabs(
+        let restored = restore_tabs_with(
             &mut self.editor,
             session.as_ref(),
             self.backup.root.as_deref(),
+            restore_saved_files,
         );
         self.adopt_restored(restored);
         // 打开前就有现场的目录按记录恢复侧栏：记了收起就收起，记了显示就钉住。
@@ -263,6 +279,12 @@ impl App {
                 }
             });
         }
+        self.close_folder_keeping_last();
+    }
+
+    /// 同 [`Self::close_folder_now`]，但不清除 `state.last`：macOS 上关闭窗口（应用留在程序坞里）
+    /// 时用，之后退出仍要在下次启动时回到该目录。
+    pub(in crate::app) fn close_folder_keeping_last(&mut self) {
         let library_tabs: Vec<_> = self
             .editor
             .documents
@@ -314,6 +336,8 @@ impl App {
         self.panels.tree.motion = None;
         self.panels.tree.scroll = 0.0;
         self.panels.tree.scroll_x = 0.0;
+        self.panels.sidebar.manual_sort = false;
+        self.panels.sidebar.manual_orders.clear();
         self.panels.sidebar.flat_notes.scroll = 0.0;
         self.invalidate_flat_notes();
         self.history.closed.clear();
@@ -330,8 +354,11 @@ impl App {
         // 退出时会再记录一次；此处先设置 `last`，使进程异常中止后下次启动仍能回到该目录，
         // 并找回未保存的内容。还没有现场的目录先记一个空现场：`last` 只认有现场的目录。
         let notebook = self.notebook_sidebar();
+        let remember = self.config.remember_recent_files != Some(false);
         self.update_state(|state| {
-            state.remember(&root);
+            if remember {
+                state.remember(&root);
+            }
             if notebook {
                 state.register_notebook(&root);
             }
@@ -346,12 +373,36 @@ impl App {
     }
 
     /// 目录 `folder` 开在另一个窗口里时请应用层切到该窗口，返回是否存在已打开 `folder` 的窗口。
+    ///
+    /// 另一个窗口开着的目录与 `folder` 互相包含（一个是另一个的上级）时同样不在此窗口打开：
+    /// 切到那个窗口并在其中说明，与附加目录的重叠检查一致。
     pub(in crate::app) fn focus_window_with(&self, folder: &Path) -> bool {
-        let key = self.link.shared.window_with(folder, self.link.key);
-        if let Some(key) = key {
-            self.link.shared.request(crate::plinth::Request::Focus(key));
+        use crate::plinth::Request;
+        let shared = &self.link.shared;
+        if let Some(key) = shared.window_with(folder, self.link.key) {
+            shared.request(Request::Focus(key));
+            return true;
         }
-        key.is_some()
+        if let Some(key) = shared.window_overlapping(folder, self.link.key) {
+            shared.request(Request::Overlapping(key, folder.to_path_buf()));
+            return true;
+        }
+        false
+    }
+
+    /// 在此窗口说明：要打开的目录 `folder` 与此窗口开着的目录互相包含，没有另开一份。
+    pub(crate) fn warn_overlapping_folder(&mut self, folder: &Path) {
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            return;
+        };
+        self.notify(
+            NoticeKind::Warning,
+            plinth_i18n::t!(
+                "workspace-open-overlaps-window",
+                name = plinth_editor::display_name(folder),
+                other = plinth_editor::display_name(&root)
+            ),
+        );
     }
 
     /// 退出前调用：记录当前目录的现场，以及下次启动时要打开的目录。
@@ -360,8 +411,15 @@ impl App {
     /// 下次启动显示开始页；只是 `last` 指向的目录正开在另一个窗口里时不清，那是它记下的。
     /// 目录的现场仍然记下，以后打开它时恢复标签和未保存的内容。
     pub(in crate::app) fn save_session(&mut self) {
-        let reopen = self.config.restore_folder != Some(false);
-        let root = self.editor.root().map(Path::to_path_buf);
+        let reopen =
+            self.config.effective_startup_behavior() != plinth_config::StartupBehavior::NewFile;
+        let root = self.editor.root().map(Path::to_path_buf).or_else(|| {
+            // macOS 上关掉的窗口记着关闭前开着的目录，退出时仍以它为下次启动打开的目录。
+            self.window
+                .reopen_folder
+                .clone()
+                .filter(|_| self.window.hidden)
+        });
         let shared = self.link.shared.clone();
         self.update_state(|state| match root {
             Some(root) if reopen => state.last = Some(root),
@@ -384,9 +442,7 @@ impl App {
     /// 内容包括：有路径且仍在磁盘上的标签、有备份的未保存内容、书签、折叠的块、大纲里收起的
     /// 符号、各 PDF 文件的阅读位置，以及当前标签。
     pub(in crate::app) fn remember_session(&mut self) {
-        let Some(folder) = self.editor.root().map(Path::to_path_buf) else {
-            return;
-        };
+        let folder = self.editor.root().map(Path::to_path_buf);
 
         let mut tabs = Vec::new();
         let mut active = None;
@@ -403,19 +459,30 @@ impl App {
         }
         let panes = self.session_panes(&slots);
 
-        let terminal = self.terminal_session();
+        let terminal = folder.as_ref().and_then(|_| self.terminal_session());
         let mut folders = self.extra_folders();
         let mut name = (self.editor.workspace.as_ref())
             .and_then(|workspace| workspace.alias().map(str::to_owned));
         // 单独打开着一组中的打开的目录：这一组保持原样。
         if self.disk.solo
             && folders.is_empty()
-            && let Some(session) = self.state.session_for(&folder)
+            && let Some(session) = folder.as_deref().and_then(|f| self.state.session_for(f))
         {
             folders = session.folders.clone();
             name = session.name.clone();
         }
         let sidebar_hidden = !self.panels.sidebar.visible;
+        let manual_sort = self.panels.sidebar.manual_sort;
+        let manual_orders: Vec<(PathBuf, Vec<String>)> = if folder.is_some() {
+            self.panels
+                .sidebar
+                .manual_orders
+                .iter()
+                .map(|(dir, names)| (dir.clone(), names.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let locked = (self.editor.documents.iter()).filter(|doc| doc.is_locked());
         let readonly = locked.filter_map(|doc| doc.path.clone()).collect();
         let readonly_all = self.editor.all_locked();
@@ -450,15 +517,26 @@ impl App {
             .into_iter()
             .map(|(path, marks)| (path, marks.lines().to_vec()))
             .collect();
-        let outline = self.outline_session(&folder);
+        let outline = folder
+            .as_deref()
+            .map_or_else(Vec::new, |f| self.outline_session(f));
         let folds = self.editor.all_folds().into_iter().collect();
-        let pdf_places = self.pdf_session(&folder);
-        let book_places = self.book_session(&folder);
-        let earlier = self.state.session_for(&folder).and_then(|s| s.window);
+        let pdf_places = folder
+            .as_deref()
+            .map_or_else(Vec::new, |f| self.pdf_session(f));
+        let book_places = folder
+            .as_deref()
+            .map_or_else(Vec::new, |f| self.book_session(f));
+        let earlier = folder
+            .as_deref()
+            .and_then(|f| self.state.session_for(f))
+            .or(self.state.folderless_session.as_ref())
+            .and_then(|s| s.window);
         let window = self.window_frame_now().or(earlier);
+        let hidden = self.window.hidden;
         self.update_state(|state| {
-            state.set_session(Session {
-                folder,
+            let session = Session {
+                folder: folder.clone().unwrap_or_default(),
                 tabs,
                 active,
                 bookmarks,
@@ -474,9 +552,16 @@ impl App {
                 encodings,
                 text_scrolls,
                 sidebar_hidden,
+                manual_sort,
+                manual_orders,
                 window,
                 panes,
-            });
+            };
+            if folder.is_some() {
+                state.set_session(session);
+            } else if !hidden || !session.tabs.is_empty() {
+                state.folderless_session = (!session.tabs.is_empty()).then_some(session);
+            }
         });
     }
 

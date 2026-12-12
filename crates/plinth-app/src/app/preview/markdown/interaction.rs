@@ -48,11 +48,10 @@ impl App {
                     PreviewKind::Svg
                     | PreviewKind::Table
                     | PreviewKind::Json
-                    | PreviewKind::Mermaid,
-                ) if doc.preview_mode() == PreviewMode::Source => {
-                    if let Some(mode) = mode {
-                        app.set_preview_mode(mode);
-                    }
+                    | PreviewKind::Mermaid
+                    | PreviewKind::Html,
+                ) if let Some(mode) = mode => {
+                    app.set_preview_mode(mode);
                 }
                 _ => {}
             }
@@ -336,12 +335,8 @@ impl App {
 
     /// 处理拖动选择文字：拖出上下边缘时随之滚动。
     pub(in crate::app) fn drag_markdown(&mut self, x: f32, y: f32) {
+        self.scroll_markdown_while_dragging(y);
         let area = self.preview.markdown.area;
-        if y < area.y {
-            self.scroll_markdown((area.y - y).min(60.0));
-        } else if y > area.bottom() {
-            self.scroll_markdown(-(y - area.bottom()).min(60.0));
-        }
         let y = y.clamp(area.y, (area.bottom() - 1.0).max(area.y));
         if self.markdown_live() {
             self.drag_live(x, y);

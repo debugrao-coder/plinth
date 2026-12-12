@@ -920,7 +920,7 @@ impl Cx<'_, '_> {
                 });
                 // 分隔线上没有文字：点击分隔线及其上下各半个外边距时，光标移到它的原文处。
                 if let Some(at) = at.and_then(|a| u32::try_from(a).ok()) {
-                    let reach = base * self.style.hr_margin.unwrap_or(1.5) / 2.0;
+                    let reach = base * self.style.hr_margin.unwrap_or(0.625) / 2.0;
                     out.items.push(Item::Spot {
                         rect: Rect::new(x, y - reach, width, h + reach * 2.0),
                         at: (self.chars, at),
@@ -937,7 +937,7 @@ impl Cx<'_, '_> {
                     strike: false,
                     ..env
                 };
-                let indent = base * 2.0;
+                let indent = base * self.style.list_indent.unwrap_or(1.5);
                 // 正文里的编号链到这里（见 `plinth_markdown` 的脚注引用）。
                 out.anchors.push((format!("fn-{label}"), y));
                 let flow = self.blocks(blocks, x + indent, y, width - indent, env, out);
@@ -990,7 +990,7 @@ impl Cx<'_, '_> {
             let m = self.frame.metrics(FontKind::Body, size);
             y + (size * self.line_height - m.ascent - m.descent) / 2.0 + m.ascent
         });
-        let gap = size * 0.4;
+        let gap = size * 0.35;
         let width = self.frame.measure(FontKind::Body, size, marker);
         Item::Text {
             x: content_x - gap - width,
@@ -1016,7 +1016,7 @@ impl Cx<'_, '_> {
         out: &mut Out,
     ) -> Flow {
         let base = self.base;
-        let indent = base * self.style.list_indent.unwrap_or(2.0);
+        let indent = base * self.style.list_indent.unwrap_or(1.5);
         let list_gap = self.style.list_gap.unwrap_or(LIST_GAP);
         let marker_color = self.colors.elements.list_marker.unwrap_or(env.color);
         let content_x = x + indent;
@@ -1079,8 +1079,7 @@ impl Cx<'_, '_> {
                 && now_done
                 && item.task.is_none()
                 && self.raw.as_ref().is_some_and(|raw| {
-                    block::first_block_source(&item.blocks)
-                        .is_some_and(|body_start| raw.leaf.start < body_start)
+                    block::raw_shows_list_marker(raw, &item.blocks, start.is_some())
                 });
             if !was_done && now_done {
                 live_item = Some(i);
@@ -1097,7 +1096,7 @@ impl Cx<'_, '_> {
                     let line_mid = baseline.map_or(top + base * 0.75, |b| b - base * 0.35);
                     out.items.push(Item::Check {
                         rect: Rect::new(
-                            content_x - size - base * 0.45,
+                            content_x - size - base * 0.55,
                             line_mid - size / 2.0,
                             size,
                             size,
@@ -1322,7 +1321,7 @@ pub struct Out {
 pub const BODY_LINE: f32 = plinth_theme::TypesetStyle::BUILTIN.line_height;
 /// 默认段落间距（em）。
 pub const PARAGRAPH_GAP: f32 = plinth_theme::TypesetStyle::BUILTIN.paragraph_gap;
-const LIST_GAP: f32 = 0.25;
+const LIST_GAP: f32 = 0.5;
 
 /// Height of an extra source blank row in the editable Markdown view.
 /// Filling the middle of four line endings with text replaces two extra rows
@@ -1362,23 +1361,25 @@ pub fn themed_margins(
     tight: bool,
     style: &plinth_theme::TypesetStyle,
 ) -> (f32, f32) {
+    let list_gap = style.list_gap.unwrap_or(LIST_GAP);
     match block {
-        // 项里的文字之后接嵌套的列表时，间距与相邻两项之间相同（见 [`LIST_GAP`]）。
-        Block::List(..) if tight => (base * LIST_GAP, 0.0),
+        // 项里的文字之后接嵌套的容器或列表时，间距与相邻两项之间相同（见 [`LIST_GAP`]）。
         Block::Paragraph(_) => (0.0, if tight { 0.0 } else { base * paragraph_gap }),
+        Block::List(..) if tight => (base * list_gap, 0.0),
         Block::Heading(level, ..) => {
             let heading = style.headings[usize::from(*level).clamp(1, 6) - 1];
             (
-                base * heading.margin_top.unwrap_or(1.5),
+                base * heading.margin_top.unwrap_or(1.25),
                 base * heading.margin_bottom.unwrap_or(paragraph_gap),
             )
         }
         Block::Rule(_) => {
-            let margin = base * style.hr_margin.unwrap_or(1.5);
+            let margin = base * style.hr_margin.unwrap_or(0.625);
             (margin, margin)
         }
-        Block::Footnote(..) => (0.0, base * 0.5),
-        _ => (0.0, base),
+        Block::Footnote(..) => (0.0, base * paragraph_gap),
+        _ if tight => (base * list_gap, 0.0),
+        _ => (0.0, base * paragraph_gap),
     }
 }
 
