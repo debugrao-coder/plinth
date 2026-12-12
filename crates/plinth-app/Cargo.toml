@@ -52,6 +52,10 @@ objc2 = "0.6"
 # 打开、保存面板的完成回调是 Objective-C block。
 block2 = { version = "0.6", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
+# HTML 预览使用系统 WKWebView；相对资源由自定义协议从当前文档目录读取。
+wry = { version = "0.57.0", default-features = false }
+percent-encoding = "2.3"
+mime_guess = "2.0"
 
 # 其他 Unix 平台：选择文件的面板通过 XDG 桌面门户（D-Bus），见 portal.rs。
 # Wayland 上凭激活令牌把已有窗口切到前台（xdg-activation，见 wayland.rs），接入 winit 的

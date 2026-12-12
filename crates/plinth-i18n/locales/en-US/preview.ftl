@@ -2,7 +2,7 @@
 
 ## Preview mode
 
-preview-mode-unsupported = Only SVG, JSON, Markdown, CSV, and TSV files can be previewed
+preview-mode-unsupported = Only SVG, JSON, Markdown, CSV, TSV, and HTML files can be previewed
 preview-json-loading = Building JSON graph…
 preview-json-syntax = Expected valid JSON at line { $line }, column { $column }
 preview-json-limit = This JSON exceeds the graph preview limits. Use the source view instead.
@@ -104,6 +104,7 @@ preview-table-sheet = Sheet { $number }
 preview-browser-open = Open in Browser
 preview-browser-unsaved = Opened in the browser. It shows the last saved version; you have unsaved changes.
 preview-browser-failed = Couldn’t open the browser: { $error }
+preview-html-failed = HTML preview failed: { $error }
 
 ## Word document preview
 

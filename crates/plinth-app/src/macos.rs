@@ -12,6 +12,7 @@ mod default_app;
 mod desktop_menu;
 mod dialogs;
 mod display_link;
+pub(crate) mod html_preview;
 // 测试中以 `TreeState::dragged_out` 代替系统的拖放。
 #[cfg_attr(test, allow(dead_code))]
 mod drag;

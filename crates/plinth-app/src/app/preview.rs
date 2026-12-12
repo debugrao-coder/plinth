@@ -12,6 +12,8 @@ use plinth_preview::svg;
 
 use crate::app::App;
 
+#[cfg(target_os = "macos")]
+pub(crate) mod html;
 pub(crate) mod images;
 pub(crate) mod json;
 pub(crate) mod markdown;
@@ -123,6 +125,11 @@ impl App {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
+impl App {
+    /// 非 macOS 暂沿用系统浏览器打开 HTML，不创建内嵌 WebView。
+    pub(crate) fn sync_html_preview(&mut self) {}
+}
 /// 各类预览的状态：图片、表格、分栏、Markdown 与 PDF。
 pub(crate) struct PreviewState {
     /// 图片预览缩放后的图片缓存。
@@ -141,6 +148,9 @@ pub(crate) struct PreviewState {
     pub(crate) json: json::JsonView,
     /// Markdown 预览（分栏右侧或仅预览模式）。
     pub(crate) markdown: markdown::MarkdownPreview,
+    /// HTML 网页预览的原生 WebView；窗口隐藏或浮层遮挡时同步隐藏。
+    #[cfg(target_os = "macos")]
+    pub(crate) html: crate::macos::html_preview::HtmlPreview,
     /// 当前标签的 PDF 预览。
     pub(crate) pdf: pdf::PdfPreview,
     /// 分栏预览时源代码一侧占编辑区宽度的比例，取值 0 到 1；`None` 表示各占一半。

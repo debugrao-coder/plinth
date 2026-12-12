@@ -132,6 +132,8 @@ impl App {
                 split: preview::images::SplitPreview::default(),
                 json: Default::default(),
                 markdown: preview::markdown::MarkdownPreview::default(),
+                #[cfg(target_os = "macos")]
+                html: Default::default(),
                 pdf: preview::pdf::PdfPreview::default(),
                 split_share: None,
             },

@@ -116,6 +116,7 @@ impl App {
         self.place_terminal_button();
         self.place_panes();
         self.place_editor_parts();
+        self.sync_html_preview();
         // 依附于触发位置的浮层在终端、窗格都排好以后再放。
         self.place_places();
         self.place_property_picker();

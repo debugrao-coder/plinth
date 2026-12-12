@@ -1170,6 +1170,7 @@ fn each_kind_of_file_keeps_its_own_preview_mode() {
             PreviewMode::Split,
             PreviewMode::Source,
             PreviewMode::Preview,
+            PreviewMode::Source,
         ]
     );
     let _ = std::fs::remove_dir_all(&dir);

@@ -2,7 +2,7 @@
 
 ## 预览模式
 
-preview-mode-unsupported = 仅支持预览 SVG、JSON、Markdown、CSV 和 TSV 文件
+preview-mode-unsupported = 仅支持预览 SVG、JSON、Markdown、CSV、TSV 和 HTML 文件
 preview-json-loading = 正在生成 JSON 结构图…
 preview-json-syntax = JSON 格式有误：第 { $line } 行，第 { $column } 列
 preview-json-limit = 此 JSON 超出结构图的预览上限，请在源代码视图中查看
@@ -104,6 +104,7 @@ preview-table-sheet = 工作表 { $number }
 preview-browser-open = 在浏览器中打开
 preview-browser-unsaved = 已在浏览器中打开；浏览器显示上次保存的内容，不含未保存的修改
 preview-browser-failed = 无法打开浏览器：{ $error }
+preview-html-failed = HTML 预览失败：{ $error }
 
 ## Word 文档预览
 

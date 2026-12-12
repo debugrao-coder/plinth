@@ -135,6 +135,7 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
         TabSurface::MarkdownPreview => DrawPlan::MarkdownPreview,
         TabSurface::JsonPreview => DrawPlan::JsonPreview,
         TabSurface::MermaidPreview => DrawPlan::MermaidPreview,
+        TabSurface::HtmlPreview => return PaneView::Drawn,
         TabSurface::Diff => DrawPlan::Diff,
         TabSurface::Loading => DrawPlan::Loading,
         TabSurface::Unsupported(reason) => DrawPlan::Unsupported(reason.clone()),

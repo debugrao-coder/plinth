@@ -30,6 +30,8 @@ impl App {
     /// 并安排下一帧。
     pub(in crate::app) fn redraw(&mut self) {
         // 看不见时不画（`dirty` 留着），又看得见时再画。
+        // 原生网页子视图不属于软件绘制帧，先同步它的遮挡和可见性。
+        self.sync_html_preview();
         if self.unseen() {
             return;
         }

@@ -187,16 +187,19 @@ pub enum PreviewKind {
     Json,
     /// Mermaid diagram.
     Mermaid,
+    /// HTML：预览为由系统 WebView 执行的网页（仅 macOS 内嵌预览）。
+    Html,
 }
 
 impl PreviewKind {
     /// 全部种类。
-    pub const ALL: [PreviewKind; 5] = [
+    pub const ALL: [PreviewKind; 6] = [
         Self::Svg,
         Self::Markdown,
         Self::Table,
         Self::Json,
         Self::Mermaid,
+        Self::Html,
     ];
 
     /// 返回语言 `language` 的文本可以预览成哪一种；不能预览的语言返回 `None`。
@@ -207,6 +210,8 @@ impl PreviewKind {
             "csv" | "tsv" => Some(PreviewKind::Table),
             "json" => Some(PreviewKind::Json),
             "mermaid" => Some(PreviewKind::Mermaid),
+            #[cfg(target_os = "macos")]
+            "html" | "xhtml" => Some(PreviewKind::Html),
             _ => None,
         }
     }
@@ -517,6 +522,8 @@ pub struct Document {
     rendered: bool,
     /// 是否只显示 JSON 结构图；图由界面持有，不替换原文。
     diagram_preview: bool,
+    /// 是否只显示 HTML 网页预览；网页由原生 WebView 绘制，不替换文档原文。
+    web_preview: bool,
     /// 不对应文件的只读标签（格式化工具的输出、安装说明）的标题。
     pub title: Option<String>,
     /// 阅读标签的内容：编辑区显示排版后的 Markdown，没有可切换的源代码，文本为空。
@@ -644,6 +651,7 @@ impl Document {
             split: false,
             rendered: false,
             diagram_preview: false,
+            web_preview: false,
             title: None,
             reading: None,
             revision: 0,

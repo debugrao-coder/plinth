@@ -48,11 +48,10 @@ impl App {
                     PreviewKind::Svg
                     | PreviewKind::Table
                     | PreviewKind::Json
-                    | PreviewKind::Mermaid,
-                ) if doc.preview_mode() == PreviewMode::Source => {
-                    if let Some(mode) = mode {
-                        app.set_preview_mode(mode);
-                    }
+                    | PreviewKind::Mermaid
+                    | PreviewKind::Html,
+                ) if let Some(mode) = mode => {
+                    app.set_preview_mode(mode);
                 }
                 _ => {}
             }
