@@ -80,6 +80,7 @@ impl App {
             opened_terminal: None,
             one_off: Default::default(),
             palette: Palette(*plinth_theme::DARK_THEMES[0].palette),
+            html_chrome_bg: None,
             active_theme: std::sync::Arc::new(plinth_theme::Theme::builtin(
                 &plinth_theme::DARK_THEMES[0],
             )),

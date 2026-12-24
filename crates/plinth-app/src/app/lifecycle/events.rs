@@ -510,6 +510,7 @@ impl App {
             #[cfg(all(unix, not(target_os = "macos")))]
             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
             UserEvent::Searched => self.poll_global(),
+            UserEvent::HtmlChrome { page, color } => self.html_chrome_reported(page, color),
             UserEvent::FilesChanged => self.files_changed(),
             #[cfg(not(target_arch = "wasm32"))]
             UserEvent::ThemeFilesChanged => self.reload_themes(),

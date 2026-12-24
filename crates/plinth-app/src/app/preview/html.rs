@@ -51,15 +51,18 @@ impl App {
         });
 
         let Some((area, page)) = page else {
+            // 预览关掉或换成别的标签：顶栏随之回到主题配色。
+            self.html_chrome_bg = None;
             self.preview
                 .html
-                .sync(window.as_ref(), Rect::default(), false, None);
+                .sync(window.as_ref(), Rect::default(), false, None, None);
             return;
         };
-        if let Some(error) = self
-            .preview
-            .html
-            .sync(window.as_ref(), area, visible, Some(page))
+        let proxy = self.link.proxy.clone();
+        if let Some(error) =
+            self.preview
+                .html
+                .sync(window.as_ref(), area, visible, Some(page), proxy)
         {
             self.notify(NoticeKind::Error, t!("preview-html-failed", error = error));
         }

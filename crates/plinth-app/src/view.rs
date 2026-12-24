@@ -84,23 +84,29 @@ fn tab_strip_shown(app: &App) -> bool {
 /// 侧栏收起时其矩形位于窗口之外。
 pub(crate) fn base(app: &App) -> [(Rect, Color); 3] {
     let (l, p) = (&app.layout, &app.palette);
-    let top_bg = if tab_strip_shown(app) || app.panes.card.is_some() {
-        p.tab_strip_bg()
-    } else {
-        p.editor_bg
-    };
-    let top_bar = match app.panes.card {
+    let card = app.panes.card;
+    let top = app.top_palette();
+    let mut top_bar = match card {
         Some(card) => Rect::new(card.x, app.panes.area.y, card.w, TOP_BAR),
         None if !tab_strip_shown(app) => {
             Rect::new(l.top_bar.x, 0.0, l.top_bar.w, l.top_bar.bottom())
         }
         None => l.top_bar,
     };
+    if app.html_chrome_bg.is_some() && card.is_none() {
+        // 顶栏跟着页面颜色时，把顶栏上方那条窗口底色一起铺上，窗口顶端连成一整块。
+        top_bar = Rect::new(top_bar.x, 0.0, top_bar.w, top_bar.bottom());
+    }
+    let top_bg = if tab_strip_shown(app) || card.is_some() {
+        top.tab_strip_bg()
+    } else {
+        top.editor_bg
+    };
     [
         (l.sidebar, p.sidebar_bg),
         (top_bar, top_bg),
         // 拆分后编辑区只是前台窗格的那一块：底色铺满整个卡片。
-        (app.panes.card.unwrap_or(l.editor), p.editor_bg),
+        (card.unwrap_or(l.editor), p.editor_bg),
     ]
 }
 

@@ -1315,10 +1315,15 @@ pub(in crate::view) fn draw_app_menu_button(app: &App, frame: &mut Frame<'_>) {
     if button.w <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    // 侧栏收起时按钮压在顶栏上，配色跟着顶栏；侧栏展开或滑出时落在侧栏上，用主题配色。
+    let p = if app.layout.sidebar.right() <= 0.0 {
+        app.top_palette()
+    } else {
+        app.palette
+    };
     let hovered = app.pointer.hover == Hover::AppMenuButton;
     let open = app.overlays.menu_button == Some(crate::app::MenuButton::AppMenu);
-    draw_button(frame, p, button, app.layout.window, hovered, open);
+    draw_button(frame, &p, button, app.layout.window, hovered, open);
     icons::menu(frame, center(button), p.text_muted, button);
 }
 
@@ -1327,12 +1332,16 @@ pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     if !app.sidebar_button_shown() {
         return;
     }
-    let p = &app.palette;
+    let p = if app.layout.sidebar.right() <= 0.0 {
+        app.top_palette()
+    } else {
+        app.palette
+    };
     let button = app.layout.sidebar_button;
     let open = app.sidebar_open();
 
     let hovered = app.pointer.hover == Hover::SidebarButton;
-    draw_button(frame, p, button, app.layout.window, hovered, false);
+    draw_button(frame, &p, button, app.layout.window, hovered, false);
     icons::sidebar(frame, center(button), open, p.text_muted, button);
 }
 

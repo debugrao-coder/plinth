@@ -131,6 +131,24 @@ impl App {
     /// 非 macOS 暂沿用系统浏览器打开 HTML，不创建内嵌 WebView。
     pub(crate) fn sync_html_preview(&mut self) {}
 }
+
+impl App {
+    /// 收到 HTML 预览上报的页面背景色：只认当前加载页面的颜色，换页后旧页面的报告不作数。
+    pub(crate) fn html_chrome_reported(&mut self, page: u64, color: plinth_render::Color) {
+        #[cfg(target_os = "macos")]
+        {
+            if self.preview.html.current_id() != Some(page) {
+                return;
+            }
+            if self.html_chrome_bg != Some(color) {
+                self.html_chrome_bg = Some(color);
+                self.request_redraw();
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (page, color);
+    }
+}
 /// 各类预览的状态：图片、表格、分栏、Markdown 与 PDF。
 pub(crate) struct PreviewState {
     /// 图片预览缩放后的图片缓存。

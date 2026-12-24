@@ -141,6 +141,30 @@ impl Palette {
         };
         ink.alpha(if self.dark { 0.10 } else { 0.095 })
     }
+
+    /// 把配色改成“顶栏铺在内容背景色 `bg` 上”的版本：底色换成页面颜色，标签、悬停和选中层
+    /// 按页面明暗重新叠在底色上；文字、强调色与图标沿用配色里与页面明暗一致的那套。
+    ///
+    /// 深色页面叠白、浅色页面叠黑，比例与内置主题推导标签底色时相同。
+    pub(crate) fn with_content_bg(self, bg: Color) -> Palette {
+        let dark = bg.luminance() < 0.45;
+        let ink = if dark {
+            Color::hex(0xFFFFFF)
+        } else {
+            Color::hex(0x000000)
+        };
+        let mut p = self.0;
+        p.dark = dark;
+        p.editor_bg = bg;
+        p.tab_fill = p.accent_fill.mix(bg, if dark { 0.24 } else { 0.10 });
+        p.tab_divider = ink.alpha(if dark { 0.08 } else { 0.10 });
+        p.hover = ink.alpha(if dark { 0.05 } else { 0.045 });
+        p.selected = p.accent_fill.mix(bg, if dark { 0.32 } else { 0.16 });
+        p.selected_inactive = ink.mix(bg, if dark { 0.12 } else { 0.07 });
+        p.selected_unfocused = p.accent_fill.mix(bg, if dark { 0.16 } else { 0.08 });
+        p.modified_dot = p.text;
+        Palette(p)
+    }
 }
 
 /// 徽章文字最多占用的显示列数（显示列）。
