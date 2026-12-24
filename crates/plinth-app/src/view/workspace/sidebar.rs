@@ -158,7 +158,7 @@ impl ContextBar {
 /// 在第二行左边绘制上下文栏（[`ContextBar`]），右边不超过 `right`；记下项目按钮的位置
 /// （`project_hit`）。
 pub(super) fn draw_context_bar(app: &mut App, frame: &mut Frame<'_>, bar: &ContextBar, right: f32) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let header = app.layout.sidebar_header;
     let clip = header.intersect(app.layout.sidebar);
     let room = (right - 4.0 - bar.left).max(0.0);
@@ -213,7 +213,7 @@ fn draw_badge(app: &App, frame: &mut Frame<'_>, rect: Rect, project: &str, heade
         .editor
         .root()
         .map_or(0, |root| app.state.badge_color(root));
-    let badge = app.palette.project_badge(project, color);
+    let badge = app.chrome_palette().project_badge(project, color);
     frame.rect_clipped(rect, badge.background, 6.0, header);
 
     let group = (app.editor.workspace.as_ref()).is_some_and(|ws| !ws.extra_folders().is_empty());
@@ -244,7 +244,7 @@ fn draw_badge(app: &App, frame: &mut Frame<'_>, rect: Rect, project: &str, heade
 /// 按收起动画的进度排布（`folding_tools`）：收起的按钮滑进「⋯」并淡出，展开时反过来；
 /// 动画途中压到项目名上的部分不绘制。
 fn draw_tree_tools(app: &App, frame: &mut Frame<'_>) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let header = app.layout.sidebar_header;
     let left = app.hits.project.right() + BUTTON_GAP;
     let clip = Rect::new(left, header.y, (header.right() - left).max(0.0), header.h);
@@ -299,7 +299,7 @@ fn draw_tree_tool_icon(
 fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
     let animate = app.animate_tree_labels();
     app.panels.tree.labels.begin_frame(animate);
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let tree = app.layout.tree;
 
     let Some(ws) = app.editor.workspace.as_ref() else {
@@ -522,7 +522,7 @@ fn draw_tree_entry(
     (row, clip, open): (Rect, Rect, f32),
     segments: &mut Vec<(usize, f32, f32, PathBuf)>,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let tree = app.layout.tree;
     let shift = -app.panels.tree.scroll_x;
     let ws = app.editor.workspace.as_ref();
@@ -737,7 +737,7 @@ fn draw_cloud_badge(
     use crate::app::workspace::cloud::CloudStatus;
     use plinth_render::Stroke;
 
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let (x, y) = center(badge);
     match status {
         CloudStatus::OnlineOnly => icons::cloud_outline(frame, (x, y), p.text_muted, clip),
@@ -780,7 +780,7 @@ fn draw_sticky(
     let Some(bottom) = sticky.iter().map(|s| s.rect.bottom()).reduce(f32::max) else {
         return;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let tree = app.layout.tree;
 
     frame.within(tree, |frame| {
@@ -814,7 +814,7 @@ fn draw_name_input(
     shift: f32,
     ime: &mut Option<Rect>,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let depth = entry.depth + app.tree_depth_offset();
     let kind = entry.kind;
     let error = entry.error.clone();
@@ -906,7 +906,7 @@ fn tree_row_pill(row: Rect, overflows: bool) -> (Rect, [f32; 4]) {
 ///
 /// 文件树中的行与放不下时在编辑区上方继续绘制的部分共用该颜色，使两段颜色连续。
 fn tree_entry_color(app: &App, entry: &Entry, selected: bool) -> Color {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let active = app.editor.active().and_then(|d| d.path.as_deref());
     let is_active = !app.tree_open_pending() && active == Some(entry.path.as_path());
     let color = if is_active && !selected {
@@ -1034,7 +1034,7 @@ fn draw_overflow_band(
     let Some(ws) = &app.editor.workspace else {
         return;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let tree = app.layout.tree;
     let x = tree_label_x(
         app,
@@ -1249,7 +1249,7 @@ fn draw_chain(
                         width + CHAIN_GAP * 2.0,
                         row.h - 6.0,
                     );
-                    frame.rect_clipped(area, app.palette.drop_target, RADIUS_ROW, clip);
+                    frame.rect_clipped(area, app.chrome_palette().drop_target, RADIUS_ROW, clip);
                 }
                 let text = if emphasize && path != current && !hovered {
                     faded
@@ -1315,15 +1315,10 @@ pub(in crate::view) fn draw_app_menu_button(app: &App, frame: &mut Frame<'_>) {
     if button.w <= 0.0 {
         return;
     }
-    // 侧栏收起时按钮压在顶栏上，配色跟着顶栏；侧栏展开或滑出时落在侧栏上，用主题配色。
-    let p = if app.layout.sidebar.right() <= 0.0 {
-        app.top_palette()
-    } else {
-        app.palette
-    };
+    let p = &app.chrome_palette();
     let hovered = app.pointer.hover == Hover::AppMenuButton;
     let open = app.overlays.menu_button == Some(crate::app::MenuButton::AppMenu);
-    draw_button(frame, &p, button, app.layout.window, hovered, open);
+    draw_button(frame, p, button, app.layout.window, hovered, open);
     icons::menu(frame, center(button), p.text_muted, button);
 }
 
@@ -1332,16 +1327,12 @@ pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     if !app.sidebar_button_shown() {
         return;
     }
-    let p = if app.layout.sidebar.right() <= 0.0 {
-        app.top_palette()
-    } else {
-        app.palette
-    };
+    let p = &app.chrome_palette();
     let button = app.layout.sidebar_button;
     let open = app.sidebar_open();
 
     let hovered = app.pointer.hover == Hover::SidebarButton;
-    draw_button(frame, &p, button, app.layout.window, hovered, false);
+    draw_button(frame, p, button, app.layout.window, hovered, false);
     icons::sidebar(frame, center(button), open, p.text_muted, button);
 }
 
@@ -1364,7 +1355,7 @@ pub(in crate::view) fn draw_sidebar_overlay_shadow(app: &App, frame: &mut Frame<
     let covered = frame.covered(body, 0.0);
     // 用主题自己的阴影色：它在深色主题下是 50% 黑、浅色主题下是 14% 黑。写死一个值只会在
     // 其中一套主题上看不见。
-    frame.shadow(body, 0.0, 16.0, 0.0, app.palette.shadow, Some(covered));
+    frame.shadow(body, 0.0, 16.0, 0.0, app.chrome_palette().shadow, Some(covered));
 }
 
 #[cfg(test)]

@@ -29,7 +29,7 @@ pub(in crate::view) fn draw_split(app: &mut App, frame: &mut Frame<'_>) {
         return;
     };
     let (id, kind) = (doc.id, doc.preview_kind());
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     frame.rect(area, p.editor_bg);
     // 悬停、拖动分隔线时用强调色，表示可以左右拖动。
     let active = app.split_divider_active();
@@ -91,7 +91,7 @@ pub(super) fn draw_picture(
     else {
         return;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let scale = frame.scale();
     let shown = Placed::new(shown, scale, editor);
     let goal = Placed::new(goal, scale, editor);

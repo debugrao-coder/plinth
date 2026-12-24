@@ -26,7 +26,7 @@ pub(super) fn draw_sticky(app: &mut App, frame: &mut Frame<'_>, index: usize) {
         .collect();
 
     let app = &*app;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let doc = &app.editor.documents[index];
     let text = doc.text();
     let tab_width = doc.tab_width(app.editor.tab_width);
@@ -94,7 +94,7 @@ pub(in crate::view) fn draw_pinned_shadow(
     frame.within(area, |frame| {
         let header = Rect::new(area.x, area.y, area.w, height);
         let covered = frame.covered(header, 0.0);
-        frame.shadow(header, 0.0, 6.0, 0.0, app.palette.shadow, Some(covered));
+        frame.shadow(header, 0.0, 6.0, 0.0, app.chrome_palette().shadow, Some(covered));
     });
 }
 
@@ -111,7 +111,7 @@ pub(in crate::view) fn draw_pinned_rows(
     hovered: impl Fn(&StickyRow) -> bool,
     mut content: impl FnMut(&mut Frame<'_>, usize, f32),
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let line_height = app.fonts.line_height;
     let (ascent, descent) = (app.metrics.mono.ascent, app.metrics.mono.descent);
     frame.within(area, |frame| {

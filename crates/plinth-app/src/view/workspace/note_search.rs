@@ -13,13 +13,13 @@ pub(in crate::view) fn draw_scrim(app: &App, frame: &mut Frame<'_>) {
         Some((true, clock)) => dialog_curve(true, clock).0,
         _ => 1.0,
     };
-    let scrim = app.palette.scrim;
+    let scrim = app.chrome_palette().scrim;
     frame.rect(app.layout.window, scrim.alpha(scrim.a * 0.65 * fade));
 }
 
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let card = app.layout.picker;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let Some(search) = &app.overlays.picker.notebook else {
         return;
     };
@@ -208,7 +208,7 @@ fn draw_preview(
     rect: Rect,
     note: &crate::app::workspace::note_search::SearchNote,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let clip = rect.inset(1.0, 1.0);
     let band = Rect::new(clip.x + 3.0, clip.y + 3.0, (clip.w - 6.0).max(0.0), 42.0);
     frame.rect_clipped(band, p.hover, 7.0, clip);

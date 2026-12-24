@@ -142,26 +142,46 @@ impl Palette {
         ink.alpha(if self.dark { 0.10 } else { 0.095 })
     }
 
-    /// 把配色改成“顶栏铺在内容背景色 `bg` 上”的版本：底色换成页面颜色，标签、悬停和选中层
-    /// 按页面明暗重新叠在底色上；文字、强调色与图标沿用配色里与页面明暗一致的那套。
+    /// 把整套配色改成铺在内容背景色 `bg` 上的版本：窗口底色、侧栏、顶栏和浮层都跟着换成页面
+    /// 颜色，标签、悬停、选中与描边按页面明暗重新叠在底色上；文字、强调色、图标和语法色沿用
+    /// 配色里与页面明暗一致的那套。
     ///
-    /// 深色页面叠白、浅色页面叠黑，比例与内置主题推导标签底色时相同。
+    /// 深色页面叠白、浅色页面叠黑，比例与内置主题推导各层底色时相同。浮层在浅色页面上取近白，
+    /// 深色页面上比底色略亮一档。
     pub(crate) fn with_content_bg(self, bg: Color) -> Palette {
         let dark = bg.luminance() < 0.45;
-        let ink = if dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
+        let white = Color::hex(0xFFFFFF);
+        let ink = if dark { white } else { Color::hex(0x000000) };
         let mut p = self.0;
         p.dark = dark;
+        p.frame_bg = bg;
+        p.sidebar_bg = bg;
         p.editor_bg = bg;
+        p.popup_bg = if dark {
+            white.mix(bg, 0.06)
+        } else {
+            white.mix(bg, 0.70)
+        };
         p.tab_fill = p.accent_fill.mix(bg, if dark { 0.24 } else { 0.10 });
+        p.group_bg = ink.mix(bg, if dark { 0.035 } else { 0.03 });
+        p.border = ink.mix(bg, if dark { 0.07 } else { 0.09 });
+        p.popup_border = ink.alpha(if dark { 0.09 } else { 0.08 });
         p.tab_divider = ink.alpha(if dark { 0.08 } else { 0.10 });
+        p.scrim = Color::hex(0x000000).alpha(if dark { 0.4 } else { 0.08 });
         p.hover = ink.alpha(if dark { 0.05 } else { 0.045 });
         p.selected = p.accent_fill.mix(bg, if dark { 0.32 } else { 0.16 });
         p.selected_inactive = ink.mix(bg, if dark { 0.12 } else { 0.07 });
         p.selected_unfocused = p.accent_fill.mix(bg, if dark { 0.16 } else { 0.08 });
+        p.switch_off = ink.alpha(if dark { 0.16 } else { 0.14 });
+        p.separator = ink.alpha(if dark { 0.06 } else { 0.07 });
+        p.current_line = ink.alpha(if dark { 0.03 } else { 0.025 });
+        p.selection_inactive = p
+            .selection
+            .mix(ink.mix(bg, if dark { 0.12 } else { 0.08 }), 0.3);
+        p.scrollbar = ink.alpha(if dark { 0.16 } else { 0.18 });
+        p.ruler_occurrence = ink.alpha(if dark { 0.34 } else { 0.24 });
+        p.ruler_caret = ink.alpha(if dark { 0.55 } else { 0.45 });
+        p.scrollbar_active = ink.alpha(if dark { 0.32 } else { 0.36 });
         p.modified_dot = p.text;
         Palette(p)
     }

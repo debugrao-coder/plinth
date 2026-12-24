@@ -28,7 +28,7 @@ enum ColAlign {
 }
 
 pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect, eval: &EvaluatedView) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let doc_id = app.preview.base.doc;
     let view_idx = eval.view_index;
     let has_summaries = eval.summary_ops.iter().any(Option::is_some);
@@ -331,7 +331,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect, eval: &Eval
         let thumb = hscrollbar_thumb(table_body, vis_sx, content);
         let look = app.scrollbar_look(area, owner, sx, thumb.map(|_| table_body));
         if let Some(thumb) = thumb {
-            crate::view::draw_thumb(frame, &app.palette, thumb, look);
+            crate::view::draw_thumb(frame, &app.chrome_palette(), thumb, look);
         }
     }
 }

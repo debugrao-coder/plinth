@@ -24,9 +24,9 @@ pub(super) fn file_text(app: &App, f: usize) -> Option<FileText<'_>> {
         .rsplit_once('/')
         .unwrap_or(("", file.relative.as_str()));
     let (note, color) = if file.lossy {
-        (t!("workspace-search-not-utf8"), app.palette.error)
+        (t!("workspace-search-not-utf8"), app.chrome_palette().error)
     } else {
-        (dir, app.palette.text_dim)
+        (dir, app.chrome_palette().text_dim)
     };
     Some(FileText { name, note, color })
 }
@@ -48,7 +48,7 @@ pub(super) fn draw_text(
     text: &FileText<'_>,
     clip: Rect,
 ) {
-    let end = ui_text(frame, app, x, row, text.name, app.palette.text, clip);
+    let end = ui_text(frame, app, x, row, text.name, app.chrome_palette().text, clip);
     if !text.note.is_empty() {
         ui_text_small(frame, app, end + 8.0, row, text.note, text.color, clip);
     }
@@ -160,7 +160,7 @@ pub(in crate::view) fn draw_result_overflow(app: &App, frame: &mut Frame<'_>) {
     let Some(text) = file_text(app, f) else {
         return;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let row = app.result_row_rect(index);
     let area = app.panel_parts().results;
     let (replace, dismiss) = moved_back(actions, actions_lag(app, frame, f));
@@ -201,7 +201,7 @@ pub(in crate::view) fn draw_result_overflow_closing(app: &App, frame: &mut Frame
     if !app.panel_shown() || global.motion.is_some() || !global.names.moving() {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let rows = global.rows();
     let area = app.panel_parts().results;
     let open = global.overflow.map(|o| o.index);

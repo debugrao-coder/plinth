@@ -459,7 +459,7 @@ impl Screen<'_> {
         let editor = self.editor;
         let y = self.part_y(line, part);
         let row = Rect::new(editor.x + 6.0, y, editor.w - 12.0, self.lh);
-        frame.rect_clipped(row, self.app.palette.current_line, RADIUS_ROW, editor);
+        frame.rect_clipped(row, self.app.chrome_palette().current_line, RADIUS_ROW, editor);
     }
 
     /// 绘制主选区和其余选区。

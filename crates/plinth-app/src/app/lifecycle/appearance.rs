@@ -366,11 +366,12 @@ impl App {
         self.request_redraw();
     }
 
-    /// 顶栏配色：HTML 预览显示时沿用页面背景色，让标题栏与页面连成一体；其余时候就是当前主题。
+    /// 界面 chrome（顶栏、侧栏、状态栏与浮层）的配色：HTML 预览显示时沿用页面背景色，让整个
+    /// 窗框与页面连成一体；其余时候就是当前主题。
     ///
     /// 页面明暗和当前主题相反时，文字、图标和强调色改用主题里同一套的另一明暗版本，
     /// 底色、标签底和悬停层再按页面颜色重算。
-    pub(crate) fn top_palette(&self) -> Palette {
+    pub(crate) fn chrome_palette(&self) -> Palette {
         let Some(bg) = self.html_chrome_bg else {
             return self.palette;
         };

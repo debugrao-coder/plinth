@@ -21,7 +21,7 @@ pub(super) fn draw(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
         return;
     }
 
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let items = app.sync_folder_items();
 
     frame.within(clip, |frame| {

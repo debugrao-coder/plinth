@@ -72,7 +72,7 @@ pub(super) fn draw_table_scrollbar(
         thumb.map(|_| bar.track),
     );
     if let Some(thumb) = thumb {
-        let p = &app.palette;
+        let p = &app.chrome_palette();
         frame.within(area, |frame| crate::view::draw_thumb(frame, p, thumb, look));
     }
 }
@@ -156,7 +156,7 @@ pub(super) fn draw_table_controls(
     area: Rect,
     mouse: (f32, f32),
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     if let Some(drag) = app
         .preview
         .markdown
@@ -537,9 +537,9 @@ pub(super) fn draw_table_col_resize_guide(app: &App, frame: &mut Frame<'_>, area
         return;
     }
     let color = if dragging {
-        app.palette.accent
+        app.chrome_palette().accent
     } else {
-        app.palette.accent.alpha(0.55)
+        app.chrome_palette().accent.alpha(0.55)
     };
     let line = Rect::new(bx - 1.0, hit.visible.y, 2.0, hit.visible.h);
     frame.rect_clipped(line, color, 1.0, area);

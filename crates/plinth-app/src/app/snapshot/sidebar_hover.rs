@@ -257,44 +257,36 @@ fn wide_mode_drops_the_width_cap_and_export_keeps_the_configured_one() {
 }
 
 #[test]
-fn web_page_preview_does_not_slide_the_sidebar_over_the_body() {
+fn a_web_page_preview_gives_way_to_the_hovered_sidebar() {
     let dir = sample_folder("sidebar-hover-html-preview");
     let page = dir.join("page.html");
     std::fs::write(&page, "<!doctype html><p>hello</p>").unwrap();
     let mut app = autohide_app(&page, false);
     app.set_sidebar(false);
     paint(&mut app);
+    app.run_action(crate::keymap::Action::TogglePreview);
+    paint(&mut app);
 
-    // 源码视图仍然可以悬停滑出。
+    // 只看预览时悬停滑出照常触发；网页往右让开侧栏的宽度，不被侧栏压住，也不压在侧栏上。
+    let editor = app.layout.editor;
+    assert_eq!(app.html_preview_area(editor), editor);
     app.on_mouse_move(HOT, 400.0);
     paint(&mut app);
     assert!(app.panels.sidebar.hover_reveal);
+    let covered = app.layout.sidebar.right();
+    assert!(covered > 0.0);
+    assert_eq!(app.layout.editor, editor, "悬停滑出不挤占编辑区");
+    let area = app.html_preview_area(editor);
+    assert_eq!(area.x, covered);
+    assert_eq!(area.right(), editor.right());
+    assert_eq!((area.y, area.h), (editor.y, editor.h));
 
-    // 切到只看预览：原生 WebView 盖满编辑区，滑出的侧栏要立刻收回，之后进热区也不滑出。
-    app.run_action(crate::keymap::Action::TogglePreview);
-    paint(&mut app);
-    assert!(app.html_preview_full());
-    assert!(!app.panels.sidebar.hover_reveal);
-    app.on_mouse_move(400.0, 400.0);
-    app.on_mouse_move(HOT, 400.0);
-    paint(&mut app);
-    assert!(!app.panels.sidebar.hover_reveal);
-
-    // 用按钮固定展开侧栏照常可用：网页让到右边，侧栏完整显示。
+    // 固定展开侧栏：编辑区本身就在侧栏右边，网页不用再让。
     app.set_sidebar(true);
     paint(&mut app);
-    assert!(app.sidebar_open());
-    assert_eq!(app.layout.editor.x, app.layout.sidebar.right());
-
-    // 切回源码后悬停滑出恢复。
-    app.set_sidebar(false);
-    app.run_action(crate::keymap::Action::TogglePreview);
-    paint(&mut app);
-    assert!(!app.html_preview_full());
-    app.on_mouse_move(400.0, 400.0);
-    app.on_mouse_move(HOT, 400.0);
-    paint(&mut app);
-    assert!(app.panels.sidebar.hover_reveal);
+    let editor = app.layout.editor;
+    assert_eq!(editor.x, app.layout.sidebar.right());
+    assert_eq!(app.html_preview_area(editor), editor);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

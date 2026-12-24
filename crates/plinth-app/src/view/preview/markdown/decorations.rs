@@ -443,7 +443,7 @@ fn build_widget_card<'a>(
 
 /// 在未被装饰层覆盖的失效链接（如纯图片链接）下方绘制错误色虚线。
 pub(super) fn draw_broken_links(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
-    let color = app.palette.error.alpha(0.7);
+    let color = app.chrome_palette().error.alpha(0.7);
     let mut covered: Vec<Rect> = Vec::new();
     if let Some(laid) = app.preview.markdown.session.layout.as_ref() {
         let (left, _) = laid.column_bounds();

@@ -36,7 +36,7 @@ const COVER_FADE: f32 = 20.0;
 /// 名字和快捷键。有未提交的改动时「提交」那一段右上角是一个强调色的小圆点。
 /// 侧栏收起、动画途中超出侧栏的部分不绘制。
 pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let clip = app.layout.sidebar;
     let tabs = app.sidebar_tabs();
     let (Some(first), Some(last)) = (tabs.first(), tabs.last()) else {
@@ -148,7 +148,7 @@ pub(super) fn draw_panel(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
             r.x,
             r,
             t!("workspace-search-scope"),
-            app.palette.text_dim,
+            app.chrome_palette().text_dim,
             r,
         );
     }
@@ -164,11 +164,11 @@ pub(super) fn draw_panel(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
             t!("workspace-search-scope-content")
         };
         let x = center(r).0 - frame.measure(FontKind::Ui, app.fonts.ui_small, label) / 2.0;
-        draw_button(frame, &app.palette, r, app.layout.sidebar, hot, selected);
+        draw_button(frame, &app.chrome_palette(), r, app.layout.sidebar, hot, selected);
         let color = if selected || hot {
-            app.palette.text
+            app.chrome_palette().text
         } else {
-            app.palette.text_muted
+            app.chrome_palette().text_muted
         };
         ui_text_small(frame, app, x, r, label, color, r);
     }
@@ -186,7 +186,7 @@ pub(super) fn draw_panel(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
             center(gap).0 - slash_w / 2.0,
             gap,
             "/",
-            app.palette.text_dim,
+            app.chrome_palette().text_dim,
             app.layout.sidebar,
         );
     }
@@ -198,7 +198,7 @@ pub(super) fn draw_panel(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
 
 /// 绘制面板第一行右端的三个按钮（左边是共用的项目和分支）。
 fn draw_panel_header(app: &App, frame: &mut Frame<'_>, parts: &PanelParts) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let header = parts.header;
 
     let has_results = !app.panels.global.engine.results.is_empty();
@@ -232,7 +232,7 @@ fn draw_panel_header(app: &App, frame: &mut Frame<'_>, parts: &PanelParts) {
 
 /// 侧栏里的输入框，见 [`field_box`]。
 fn draw_field_box(app: &App, frame: &mut Frame<'_>, rect: Rect, focused: bool, error: bool) {
-    field_box(app, frame, rect, app.palette.editor_bg, focused, error);
+    field_box(app, frame, rect, app.chrome_palette().editor_bg, focused, error);
 }
 
 /// 绘制查找、替换、包含、排除四个输入框及其旁边的按钮，返回有焦点的输入框的光标矩形。
@@ -243,7 +243,7 @@ fn draw_panel_inputs(
     [query, replace, include, exclude]: &mut [TextField; 4],
     (query_wrap, replace_wrap): (AreaWrap, AreaWrap),
 ) -> Option<Rect> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let g = &app.panels.global;
     let panel = app.panel_rect();
     let hovered = |button| app.pointer.hover == Hover::Panel(button);
@@ -443,7 +443,7 @@ fn draw_summary(app: &App, frame: &mut Frame<'_>, parts: &PanelParts) {
     if parts.summary.h <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let g = &app.panels.global;
     let engine = &g.engine;
     let row = parts.summary;
@@ -513,7 +513,7 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, parts: &PanelParts) {
             x,
             row,
             &hint,
-            app.palette.text_dim,
+            app.chrome_palette().text_dim,
             row.intersect(area),
         );
         return;
@@ -687,7 +687,7 @@ fn draw_result_row(
     kind: ResultRow,
     row: Rect,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let area = cx.area;
     let notebook = app.notebook_sidebar();
     let is_selected = cx.selected == Some(kind);
@@ -798,9 +798,9 @@ fn draw_more_row(
 ) {
     let label = t!("workspace-search-show-more", count = remaining);
     let color = if hovered {
-        app.palette.text
+        app.chrome_palette().text
     } else {
-        app.palette.text_muted
+        app.chrome_palette().text_muted
     };
     ui_text_small(frame, app, row.x + 16.0, row, &label, color, clip);
 }
@@ -829,7 +829,7 @@ fn draw_file_row(
     f: usize,
     (end, moved): (&RowEnd, Option<(Option<Rect>, Rect)>),
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let file = &app.panels.global.engine.results[f];
     let Some(text) = file_text(app, f) else {
         return;
@@ -1028,7 +1028,7 @@ fn draw_match_row(
     end: &RowEnd,
     replacing: bool,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let found = &app.panels.global.engine.results[f].matches[m];
     let notebook = app.notebook_sidebar();
     let (x0, right, snippet_size) = if notebook {

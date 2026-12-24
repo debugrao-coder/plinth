@@ -471,7 +471,7 @@ pub(super) fn draw_cursor(
     let (caret, ink) = if colors.reverse {
         (colors.default_fg(), colors.default_bg())
     } else {
-        (app.palette.caret, app.palette.editor_bg)
+        (app.chrome_palette().caret, app.chrome_palette().editor_bg)
     };
     if !focused {
         let mut edge = |r: Rect| frame.rect_clipped(r, caret, 0.0, clip);
@@ -628,7 +628,7 @@ pub(super) fn draw_preedit(
     baseline: f32,
     clip: Rect,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let cell = app.metrics.terminal_cell;
     let preedit = app.preedit_at(Focus::Terminal);
     let chars: Vec<char> = preedit.chars().collect();

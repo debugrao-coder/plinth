@@ -25,7 +25,7 @@ pub(in crate::view) fn field_box(
     focused: bool,
     error: bool,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let ring = if error {
         Some(p.error)
     } else if focused {
@@ -70,7 +70,7 @@ pub(in crate::view) fn draw_empty_state(
 ) -> f32 {
     // 每行高 22 逻辑像素：正文一行 20，两行之间留 2。
     const ROW: f32 = 22.0;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let room = (area.w - 32.0).max(40.0);
     let mut lines = vec![(title, app.fonts.ui, p.text_muted)];
     if let Some(detail) = detail {
@@ -148,7 +148,7 @@ pub(in crate::view) fn draw_action_button(
     enabled: bool,
     hovered: bool,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let hovered = enabled && hovered;
     let ink = match role {
         ButtonRole::Destructive => p.error,
@@ -292,7 +292,7 @@ pub(in crate::view) fn draw_moving_card(
     frame.snapshot_into(rect, &mut shot);
     frame.restore_tinted(&base, Color::hex(0).alpha(0.0));
     let curve = dialog_curve(true, clock);
-    blend_card(frame, &app.palette, (rect, &shot), card.radius(), curve);
+    blend_card(frame, &app.chrome_palette(), (rect, &shot), card.radius(), curve);
     let fx = app.card_fx(card);
     fx.shot = Some((rect, shot));
     fx.base = Some(base);
@@ -302,7 +302,7 @@ pub(in crate::view) fn draw_moving_card(
 ///
 /// 窗口尺寸或缩放倍数变化后快照与当前画面不再对应，此时不绘制。
 pub(in crate::view) fn draw_card_ghost(app: &mut App, frame: &mut Frame<'_>, card: Card) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let scale = frame.scale();
     if let Some((clock, rect, shot)) = app.card_fx(card).closing()
         && shot.covers(rect, scale)
@@ -329,7 +329,7 @@ pub(in crate::view) fn draw_scrollbar(
     let look = app.scrollbar_look(area, owner, scroll, thumb.map(|_| track));
 
     if let Some(thumb) = thumb {
-        draw_thumb(frame, &app.palette, thumb, look);
+        draw_thumb(frame, &app.chrome_palette(), thumb, look);
     }
     look
 }

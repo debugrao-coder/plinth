@@ -107,7 +107,7 @@ fn slid(rect: Rect, above: bool, away: f32) -> Rect {
 
 /// 绘制位置浮窗的内容（标题行、分隔线、结果列表和底栏），返回筛选文字的光标矩形。
 fn draw_places(app: &App, frame: &mut Frame<'_>, rect: Rect, view: &PlacesView) -> Option<Rect> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let parts = PickerParts::places(rect);
     draw_card(frame, p, rect, RADIUS_BAR, p.popup_bg);
 
@@ -156,7 +156,7 @@ fn draw_header(
     parts: &PickerParts,
     view: &PlacesView,
 ) -> Option<Rect> {
-    let (p, bar, places) = (&app.palette, parts.bar, view.places);
+    let (p, bar, places) = (&app.chrome_palette(), parts.bar, view.places);
 
     // 数量按用法计（同一行的几处合并成一项，但都算上）；筛选时显示「剩下的 / 全部」。
     let weight = |place: &Place| place.marks.len().max(1);
@@ -220,7 +220,7 @@ fn draw_header(
 
 /// 绘制列表中可见的几行：文件图标、文件名与行号、那一行的代码。
 fn draw_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts, view: &PlacesView) {
-    let (p, list, scroll) = (&app.palette, parts.list, drawn_scroll(view.scroll));
+    let (p, list, scroll) = (&app.chrome_palette(), parts.list, drawn_scroll(view.scroll));
     let rows: Vec<(usize, &Place)> = parts
         .visible(scroll, view.hits.len())
         .filter_map(|i| Some((i, view.places.items.get(*view.hits.get(i)?)?)))
@@ -300,7 +300,7 @@ fn draw_code(app: &App, frame: &mut Frame<'_>, place: &Place, area: Rect) {
     if area.w <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let chars: Vec<char> = place.preview.chars().collect();
     let mut tokens = Vec::new();
     highlight_line(

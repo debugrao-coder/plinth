@@ -67,7 +67,7 @@ pub(in crate::view) fn draw_diagram_view(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
     let area = view_area(app);
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let base = app.markdown_base_size();
     let Some(mut view) = app.preview.markdown.diagram.take() else {
         return;
@@ -284,7 +284,7 @@ fn lay_out_mermaid(
     let ViewerContent::Mermaid { source, laid } = &mut view.content else {
         return view;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let room = (
         (area.w - MARGIN * 2.0).max(1.0),
         (area.h - MARGIN * 2.0).max(1.0),
@@ -348,7 +348,7 @@ fn lay_diagram(
     narrow: bool,
     base: f32,
 ) -> Option<(Vec<Item>, f32, f32)> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let images = HashMap::new();
     let toggled = HashSet::new();
     let mut memo = Memo::default();
@@ -535,7 +535,7 @@ pub(in crate::view) fn draw_standalone_mermaid(app: &mut App, frame: &mut Frame<
             DiagramView::mermaid(id, source.into())
         }
     };
-    frame.rect(area, app.palette.editor_bg);
+    frame.rect(area, app.chrome_palette().editor_bg);
     let view = lay_out_mermaid(app, frame, view, app.markdown_base_size(), area);
     if let ViewerContent::Mermaid {
         laid: Some(laid), ..
@@ -554,7 +554,7 @@ pub(in crate::view) fn draw_standalone_mermaid(app: &mut App, frame: &mut Frame<
             message.x,
             message,
             label,
-            app.palette.text_muted,
+            app.chrome_palette().text_muted,
             area,
         );
     }

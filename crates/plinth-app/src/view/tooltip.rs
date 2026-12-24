@@ -264,7 +264,7 @@ fn draw_tip_card(
     label: &str,
     beside: bool,
 ) -> Rect {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     // 提示分「名称   快捷键」两栏，快捷键以淡色显示在右侧，两栏间距至少 16 逻辑像素。含 `\n` 时
     // 第一段为正文，其余各段为淡色说明（如标签的文件名和所在目录）。
     let (name, key) = match label.split_once(crate::layout::TIP_KEY) {

@@ -5,7 +5,7 @@ use crate::app::workspace::notebook::SidebarTarget;
 use plinth_i18n::t;
 
 pub(super) fn draw_top_tools(app: &App, frame: &mut Frame<'_>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let nav = &app.panels.sidebar.navigation;
     let clip = app.layout.sidebar;
     let hot = |target| app.pointer.hover == Hover::NotebookNav(target);
@@ -63,7 +63,7 @@ pub(super) fn draw_root_row(app: &App, frame: &mut Frame<'_>) {
     if row.w <= 0.0 || row.h <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let clip = app.layout.sidebar;
     let active = app.library_shown() && app.library.folder.as_deref() == Some(root);
     let hovered = app.pointer.hover == Hover::NotebookNav(SidebarTarget::RootRow);
@@ -97,7 +97,7 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
     let Some(root) = app.library_root() else {
         return;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let nav = &app.panels.sidebar.navigation;
     let clip = app.layout.sidebar;
     let footer = nav.footer;
@@ -167,7 +167,7 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
 }
 
 pub(super) fn draw_empty_sidebar(app: &App, frame: &mut Frame<'_>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let nav = &app.panels.sidebar.navigation;
     let clip = app.layout.sidebar;
     let open = nav.open_folder;
@@ -252,7 +252,7 @@ pub(super) fn draw_folder_actions(app: &App, frame: &mut Frame<'_>) {
     let Some((index, add, more)) = app.notebook_folder_actions(x, y) else {
         return;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let clip = app.layout.tree;
     for (r, target) in [
         (add, SidebarTarget::FolderNew(index)),

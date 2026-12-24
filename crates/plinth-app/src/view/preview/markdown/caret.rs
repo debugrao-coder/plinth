@@ -91,7 +91,7 @@ pub(super) fn draw_live_caret_overlay(
         let (x, y) = (left + x, area.y - scroll + y);
         app.ime.cursor = Some(draw_live_caret(app, frame, (x, y, h), font, area));
         if app.slash_hint_visible() {
-            draw_slash_hint(frame, &app.palette, (x, y, h), base, area);
+            draw_slash_hint(frame, &app.chrome_palette(), (x, y, h), base, area);
         }
     }
 }
@@ -108,7 +108,7 @@ pub(super) fn draw_live_caret(
     font: Option<Option<(plinth_render::FontKind, plinth_render::Faux, f32)>>,
     clip: Rect,
 ) -> Rect {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let preedit = app.preedit_at(Focus::Editor);
     let Some(font) = font.filter(|_| !preedit.is_empty()) else {
         if !preedit.is_empty() {

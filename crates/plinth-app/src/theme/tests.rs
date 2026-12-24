@@ -235,19 +235,23 @@ fn project_badges_take_the_initials_and_the_given_color() {
 }
 
 #[test]
-fn content_background_repaints_the_top_bar_in_the_page_color() {
-    // 深色主题配浅色页面：底色换成页面色，文字、图标改用浅色主题那套，标签底重新按页面色推导。
+fn content_background_repaints_the_chrome_in_the_page_color() {
+    // 深色主题配浅色页面：窗口、侧栏、顶栏都换成页面色，文字改用浅色主题那套。
     let page = Color::hex(0xE8EFF8);
-    let top = Palette(plinth_theme::PLINTH_DAY).with_content_bg(page);
-    assert!(!top.dark);
-    assert_eq!(top.tab_strip_bg(), page);
-    assert!(top.text.contrast(page) >= 7.0, "{}", top.text.contrast(page));
-    assert_ne!(top.tab_fill, page);
-    // 深色页面则是浅色字、深色标签底。
+    let chrome = Palette(plinth_theme::PLINTH_DAY).with_content_bg(page);
+    assert!(!chrome.dark);
+    assert_eq!(chrome.tab_strip_bg(), page);
+    assert_eq!(chrome.sidebar_bg, page);
+    assert_eq!(chrome.frame_bg, page);
+    assert!(chrome.text.contrast(page) >= 7.0, "{}", chrome.text.contrast(page));
+    assert_ne!(chrome.tab_fill, page);
+    assert_ne!(chrome.popup_bg, page);
+    // 深色页面则是浅色字、深色底。
     let night = Color::hex(0x102030);
-    let top = Palette(plinth_theme::PLINTH_NIGHT).with_content_bg(night);
-    assert!(top.dark);
-    assert_eq!(top.tab_strip_bg(), night);
-    assert!(top.text.contrast(night) >= 7.0, "{}", top.text.contrast(night));
-    assert_ne!(top.tab_fill, night);
+    let chrome = Palette(plinth_theme::PLINTH_NIGHT).with_content_bg(night);
+    assert!(chrome.dark);
+    assert_eq!(chrome.tab_strip_bg(), night);
+    assert_eq!(chrome.sidebar_bg, night);
+    assert!(chrome.text.contrast(night) >= 7.0, "{}", chrome.text.contrast(night));
+    assert_ne!(chrome.tab_fill, night);
 }

@@ -56,7 +56,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>) {
     if card.h <= 0.0 || card.w <= 0.0 {
         return;
     }
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let focused = app.focus == Focus::Terminal;
     frame.rect(card, p.editor_bg);
     app.note_terminal_tabs();
@@ -83,7 +83,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>) {
 
 /// 绘制前台终端的内容：网格、命令块、选区、光标和滚动条。
 fn draw_content(app: &mut App, frame: &mut Frame<'_>, focused: bool) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let card = app.terminal_content_card();
 
     let grid = app.terminal_grid();
@@ -279,7 +279,7 @@ fn draw_band(app: &App, frame: &mut Frame<'_>, tab: &TermTab, row: ViewRow, at: 
     let Some(block) = index.map(|i| &tab.blocks[i]) else {
         return;
     };
-    let Some(color) = band_color(&app.palette, block) else {
+    let Some(color) = band_color(&app.chrome_palette(), block) else {
         return;
     };
     let line = row.line(tab);
@@ -309,7 +309,7 @@ fn draw_fold(
     (block, hidden): (usize, u64),
     clip: Rect,
 ) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let lit = app.pointer.hover == Hover::TerminalBlock(BlockHit::Band(block));
     let (fill, color) = if lit {
         (p.selected, p.text)
@@ -358,7 +358,7 @@ fn draw_outcome(
     row: Rect,
     clip: Rect,
 ) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let Some(exit) = block.exit.filter(|_| block.output.is_some()) else {
         return;
     };
@@ -408,7 +408,7 @@ fn draw_sticky(
     index: usize,
     card: Rect,
 ) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let grid = app.terminal_grid();
     let lh = app.fonts.terminal_line_height;
     let block = &tab.blocks[index];
@@ -450,7 +450,7 @@ fn draw_sticky(
 
 /// 终端工具栏：横向模式左侧为标签；面板操作固定在右侧。
 fn draw_header(app: &mut App, frame: &mut Frame<'_>, card: Rect) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let header = Rect::new(card.x, card.y, card.w, header_height(card));
     let y = card.y + (header.h - TAB_H) / 2.0;
     // 面板在右边时标签栏在顶栏那一行，右端让给窗口按钮（由应用绘制标题栏时）；最大化、侧栏
@@ -564,7 +564,7 @@ fn draw_terminal_tab(
     hits: &mut Vec<(Rect, HeaderHit)>,
     rename: Option<&mut (u16, TextField)>,
 ) -> Option<Rect> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let tab = &app.terminal.tabs[i];
     if let Some((_, field)) = rename.filter(|(id, _)| *id == tab.id) {
         workspace::top_bar::draw_tab_fill(frame, p, rect, true, false, clip);
@@ -623,7 +623,7 @@ fn draw_tab(
     (active, hovered): (bool, bool),
     color: Color,
 ) {
-    workspace::top_bar::draw_tab_fill(frame, &app.palette, rect, active, hovered, clip);
+    workspace::top_bar::draw_tab_fill(frame, &app.chrome_palette(), rect, active, hovered, clip);
     let text = Rect::new(rect.x + 10.0, rect.y, rect.w - 32.0, TAB_H);
     // 路径的两端都有用；命令和进程名从头读，开头足以辨认。
     let label = if label.contains(['/', '\\']) {
@@ -637,7 +637,7 @@ fn draw_tab(
 
 /// 终端结束时的说明和颜色：shell 退出了、伪终端断开了、或者辅助进程退出了；还能用时为 `None`。
 fn end_note(app: &App) -> Option<(String, Color)> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     if app.terminal.crashed {
         return Some((t!("terminal-helper-exited").to_string(), p.error));
     }
@@ -650,7 +650,7 @@ fn end_note(app: &App) -> Option<(String, Color)> {
 
 /// 终端结束后写在最后一行下面的一行：说明和「重新启动」按钮（↩ 也行）。
 fn draw_end_notice(app: &mut App, frame: &mut Frame<'_>, row: Rect, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let Some((note, color)) = end_note(app) else {
         return;
     };
@@ -692,7 +692,7 @@ fn draw_find_marks(
     const MAX_MARKS: usize = 2000;
     /// 标记的宽和高（逻辑像素）：宽度小于滚动条滑块，高度保证 1× 屏幕上至少 2 个物理像素。
     const MARK_SIZE: (f32, f32) = (4.0, 2.0);
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let lh = app.fonts.terminal_line_height;
     let content = (tab.display_len() as f32 * lh).max(view.h).max(1.0);
     let x = card.right() - 2.0 - MARK_SIZE.0;
@@ -720,7 +720,7 @@ fn view_clip(card: Rect, view: Rect) -> Rect {
 ///
 /// 从左到右是输入框、第几处和共几处、三个选项、上一处、下一处、关闭；没有匹配时上一处、下一处置灰。
 fn draw_find(app: &mut App, frame: &mut Frame<'_>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let Some(bar) = app.terminal_find_bar() else {
         return;
     };

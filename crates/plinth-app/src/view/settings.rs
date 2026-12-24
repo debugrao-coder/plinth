@@ -46,7 +46,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     // 遮罩颜色很淡，只略微压暗下层内容，卡片自身靠阴影浮起。遮罩铺满整个窗口（与动画途中相同），
     // 卡片移到哪里，下方都已压暗。
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     frame.rect(app.layout.window, p.scrim);
     // 开始滚动或拖动时保存已绘制的窗口和遮罩，期间不再重绘（`draw_scrolling`）。
     if app.settings.scrolled_at.is_some() && app.settings.scroll_base.is_none() {
@@ -67,10 +67,10 @@ pub(crate) fn draw_scrolling(app: &mut App, frame: &mut Frame<'_>) -> bool {
         return false;
     };
     // `tint` 全透明时 `restore_tinted` 原样恢复快照。
-    frame.restore_tinted(&base, app.palette.scrim.alpha(0.0));
+    frame.restore_tinted(&base, app.chrome_palette().scrim.alpha(0.0));
     app.settings.scroll_base = Some(base);
     let layout = layout(app, frame);
-    super::draw_card_frame(frame, &app.palette, layout.card, RADIUS_CARD);
+    super::draw_card_frame(frame, &app.chrome_palette(), layout.card, RADIUS_CARD);
     draw_dialog(app, frame, &layout);
     true
 }
@@ -97,7 +97,7 @@ pub(crate) fn draw_cached(app: &mut App, frame: &mut Frame<'_>) -> bool {
 /// 绘制动画途中的一帧：恢复底下的窗口、压上淡入淡出的遮罩（一次绘制完成）；卡片当作一个图层叠
 /// 上去，与 `⌘P` 面板、输入条用同一套方式（`super::blend_card`、`dialog_curve`）。
 fn draw_motion(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let curve = match app.settings.motion {
         Some((opening, clock)) => crate::app::animation::dialog_curve(opening, clock),
         None => (1.0, 1.0),
@@ -118,7 +118,7 @@ pub(super) fn draw_window(app: &mut App, frame: &mut Frame<'_>) {
 
 /// 绘制设置卡片：两栏、标题和当前页的内容。
 fn draw_dialog(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
 
     // 分为两栏：左侧用窗口底色，右侧用编辑区底色，中间不绘制分隔线。阴影和细边另行绘制。
     if app.settings.standalone {
@@ -162,7 +162,7 @@ fn draw_dialog(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
 /// 样式与「快捷键」页的搜索框相同：编辑区底色，有焦点时外圈为强调色，没有焦点时一圈细边，
 /// 左侧是放大镜图标。
 fn draw_search(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) -> Option<Rect> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let search = layout.search;
     let focused = app.focus == Focus::SettingsSearch;
     if focused {
@@ -210,7 +210,7 @@ fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
 }
 
 fn draw_beta_badge(app: &App, frame: &mut Frame<'_>, x: f32, row: Rect, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let label = t!("settings-badge-beta");
     let text_w = frame.measure(FontKind::Ui, app.fonts.ui_small, label);
     let h = 18.0_f32.min((row.h - 4.0).max(14.0));
@@ -234,7 +234,7 @@ fn draw_nav_row(
     row: Rect,
     full: Rect,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     // 搜索时正文是各页的结果，不标出当前页。
     let current = page == layout.page && !layout.searching;
     let hovered = app.settings.hover == Some(SettingsPart::Page(page));
@@ -282,7 +282,7 @@ fn draw_nav_row(
 ///
 /// 标题下方不画分隔线：内容滚到标题下面时直接被裁去。
 fn draw_header(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let header = layout.header;
     let x = header.x + SETTINGS_PAD;
     let page = if layout.searching {
@@ -333,7 +333,7 @@ fn draw_header(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
 ///
 /// 返回输入框内光标的矩形（供输入法候选框定位）。
 fn draw_body(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) -> Option<Rect> {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let body = layout.body;
 
     // 没有匹配的设置项：在正文顶部说明，与组内名称左对齐。
@@ -399,7 +399,7 @@ fn matches_theme_directory(_: Setting) -> bool {
 }
 
 fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) -> Option<Rect> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let selected = app.settings.keyboard
         && app.settings.selected == row.setting
         && matches!(app.focus, Focus::Settings | Focus::Setting);
@@ -745,7 +745,7 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
 ///
 /// 悬停时只在内容处铺悬停底色（[`crate::layout::value_area`]），点击范围与之相同。
 fn draw_link(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let text = crate::layout::about_value(row.setting).unwrap_or_default();
     let text_w = frame.measure(FontKind::Ui, app.fonts.ui, &text);
     let icon_w = crate::layout::LINK_ICON_W;
@@ -786,7 +786,7 @@ fn two_lines(row: Rect) -> (Rect, Rect) {
 ///
 /// 正在编辑时返回光标矩形，否则返回 `None`。
 fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) -> Option<Rect> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let rect = row.control;
     let editing = matches!(&app.settings.editing, Some((s, _)) if *s == row.setting);
     let hovered = app.settings.hover == Some(SettingsPart::Field(row.setting));
@@ -839,7 +839,7 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
                 rect.right() - SETTINGS_GLYPH_PAD - 3.0,
                 rect.y + rect.h / 2.0,
             );
-            icons::up_down(frame, arrows, app.palette.text_dim, clip);
+            icons::up_down(frame, arrows, app.chrome_palette().text_dim, clip);
         }
     };
 
@@ -912,7 +912,7 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
 ///
 /// 刚切换时圆钮滑到另一侧，强调色随之淡入或淡出。
 fn draw_switch(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let track = row.control;
     let on = if app.switch_on(row.setting) { 1.0 } else { 0.0 };
     // 开启程度：0 为关闭，1 为开启，切换途中从原状态过渡到新状态。
@@ -927,7 +927,7 @@ fn draw_switch(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
 ///
 /// 按钮平时没有底色，悬停时才有；到达可调范围的上下限时，对应一侧的按钮变淡。
 fn draw_stepper(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let parts = StepperParts::new(row.control);
     let (value, at_min, at_max) = app.setting_value(row.setting);
 
@@ -966,7 +966,7 @@ fn draw_stepper(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
 /// 绘制「模式」：跟随系统、浅色、深色三段的分段控件，样式与顶栏的视图切换相同——一条底槽，
 /// 选中的那一段凸起，悬停的那一段铺浅色。
 fn draw_mode(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let track = row.control;
     // 凸起的那一段：换了模式时从原来那一段滑过来（宽度也跟着变），先绘制，字压在上面。
     let index = |choice: ThemeChoice| THEME_CHOICES.iter().position(|c| c.0 == choice);
