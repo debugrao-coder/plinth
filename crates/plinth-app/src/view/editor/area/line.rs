@@ -258,7 +258,12 @@ impl Screen<'_> {
 
     /// 绘制查找结果、光标所在词的其他出现和配对的括号。
     fn draw_marks(&self, frame: &mut Frame<'_>, row: &Row<'_>) {
-        let (app, p, lh, text_rect) = (self.app, &self.app.chrome_palette(), self.lh, self.text_rect);
+        let (app, p, lh, text_rect) = (
+            self.app,
+            &self.app.chrome_palette(),
+            self.lh,
+            self.text_rect,
+        );
         let (line_start, line_end) = (row.line_start, row.line_end);
         let shown = row.shown_cols();
         if self.show_matches {

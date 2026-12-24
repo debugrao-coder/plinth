@@ -373,9 +373,8 @@ impl HtmlPreview {
                 };
                 if request.body().trim() == "@snap" {
                     if let Some(page) = page_from_uri(request.uri()) {
-                        let _ = proxy.send_event(crate::app::UserEvent::HtmlSnapshotNeeded {
-                            page,
-                        });
+                        let _ =
+                            proxy.send_event(crate::app::UserEvent::HtmlSnapshotNeeded { page });
                     }
                     return;
                 }
@@ -712,12 +711,8 @@ mod tests {
 
     #[test]
     fn parses_chrome_color_reports() {
-        let request = |uri: &str, body: &str| {
-            Request::builder()
-                .uri(uri)
-                .body(body.to_string())
-                .unwrap()
-        };
+        let request =
+            |uri: &str, body: &str| Request::builder().uri(uri).body(body.to_string()).unwrap();
         let (page, color) = parse_chrome_color(&request(
             "plinth-preview://preview/12/index.html",
             " #E8EFF8 ",

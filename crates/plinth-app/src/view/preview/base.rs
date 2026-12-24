@@ -405,7 +405,15 @@ fn draw_empty_state(app: &App, frame: &mut Frame<'_>, body: Rect) {
         w + 8.0,
         24.0,
     );
-    ui_text(frame, app, row.x, row, msg, app.chrome_palette().text_muted, body);
+    ui_text(
+        frame,
+        app,
+        row.x,
+        row,
+        msg,
+        app.chrome_palette().text_muted,
+        body,
+    );
 }
 
 fn draw_list(app: &mut App, frame: &mut Frame<'_>, body: Rect, eval: &EvaluatedView) {

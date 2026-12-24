@@ -144,7 +144,12 @@ fn draw_tab_drop(app: &App, frame: &mut Frame<'_>) {
         }
         Some((_, area)) => {
             let area = area.inset(6.0, 6.0);
-            frame.rect_clipped(area, app.chrome_palette().drop_target, RADIUS_ISLAND - 4.0, area);
+            frame.rect_clipped(
+                area,
+                app.chrome_palette().drop_target,
+                RADIUS_ISLAND - 4.0,
+                area,
+            );
         }
         None => {}
     }
@@ -474,7 +479,12 @@ fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
     } else {
         0.0
     };
-    round_rect_corners(frame, sheet, [tl, 0.0, 0.0, 0.0], app.chrome_palette().frame_bg);
+    round_rect_corners(
+        frame,
+        sheet,
+        [tl, 0.0, 0.0, 0.0],
+        app.chrome_palette().frame_bg,
+    );
 
     if sheet.x >= 1.0 {
         let left_top = sheet.y + tl;
@@ -580,7 +590,12 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
         Some(DropZone::Tree(_)) | None => return,
     };
     let area = area.inset(6.0, 6.0);
-    frame.rect_clipped(area, app.chrome_palette().drop_target, RADIUS_ISLAND - 4.0, area);
+    frame.rect_clipped(
+        area,
+        app.chrome_palette().drop_target,
+        RADIUS_ISLAND - 4.0,
+        area,
+    );
 }
 
 /// 绘制拖动文件树条目时跟随鼠标的小卡片，位于鼠标右下方，内容为被拖动条目的图标和名称。
@@ -668,7 +683,13 @@ fn draw_tab_drag(app: &App, frame: &mut Frame<'_>) {
         n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
     };
     let (card, icon_x, cy) = draw_drag_card(app, frame, name);
-    draw_file_icon(frame, &app.chrome_palette(), (icon_x + 1.5, cy), &file, card);
+    draw_file_icon(
+        frame,
+        &app.chrome_palette(),
+        (icon_x + 1.5, cy),
+        &file,
+        card,
+    );
 }
 
 /// 在鼠标右下方画拖动时的卡片和名称 `name`（按住 `⌥` 时注明复制），返回卡片、图标的横坐标和

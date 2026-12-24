@@ -94,7 +94,14 @@ pub(in crate::view) fn draw_pinned_shadow(
     frame.within(area, |frame| {
         let header = Rect::new(area.x, area.y, area.w, height);
         let covered = frame.covered(header, 0.0);
-        frame.shadow(header, 0.0, 6.0, 0.0, app.chrome_palette().shadow, Some(covered));
+        frame.shadow(
+            header,
+            0.0,
+            6.0,
+            0.0,
+            app.chrome_palette().shadow,
+            Some(covered),
+        );
     });
 }
 

@@ -243,7 +243,11 @@ fn content_background_repaints_the_chrome_in_the_page_color() {
     assert_eq!(chrome.tab_strip_bg(), page);
     assert_eq!(chrome.sidebar_bg, page);
     assert_eq!(chrome.frame_bg, page);
-    assert!(chrome.text.contrast(page) >= 7.0, "{}", chrome.text.contrast(page));
+    assert!(
+        chrome.text.contrast(page) >= 7.0,
+        "{}",
+        chrome.text.contrast(page)
+    );
     assert_ne!(chrome.tab_fill, page);
     assert_ne!(chrome.popup_bg, page);
     // 深色页面则是浅色字、深色底。
@@ -252,6 +256,10 @@ fn content_background_repaints_the_chrome_in_the_page_color() {
     assert!(chrome.dark);
     assert_eq!(chrome.tab_strip_bg(), night);
     assert_eq!(chrome.sidebar_bg, night);
-    assert!(chrome.text.contrast(night) >= 7.0, "{}", chrome.text.contrast(night));
+    assert!(
+        chrome.text.contrast(night) >= 7.0,
+        "{}",
+        chrome.text.contrast(night)
+    );
     assert_ne!(chrome.tab_fill, night);
 }

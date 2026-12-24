@@ -40,7 +40,10 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect) -> Option<R
         thumb.map(|_| body),
     );
     if let Some(thumb) = thumb {
-        let color = look.color(app.chrome_palette().scrollbar, app.chrome_palette().scrollbar_active);
+        let color = look.color(
+            app.chrome_palette().scrollbar,
+            app.chrome_palette().scrollbar_active,
+        );
         frame.rounded(thumb, color, 2.0);
     }
 

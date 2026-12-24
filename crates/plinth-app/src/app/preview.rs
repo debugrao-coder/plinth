@@ -12,9 +12,9 @@ use plinth_preview::svg;
 
 use crate::app::App;
 
+pub(crate) mod base;
 #[cfg(target_os = "macos")]
 pub(crate) mod html;
-pub(crate) mod base;
 pub(crate) mod images;
 pub(crate) mod json;
 pub(crate) mod markdown;

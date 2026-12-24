@@ -62,7 +62,14 @@ impl Screen<'_> {
             // 展开时朝下，折叠时朝右，动画中在两者之间转动。
             let open = turn.unwrap_or(if row.collapsed { 0.0 } else { 1.0 });
             let angle = open * std::f32::consts::FRAC_PI_2;
-            icons::chevron_turned(frame, center, 6.0, angle, self.app.chrome_palette().text_dim, gutter);
+            icons::chevron_turned(
+                frame,
+                center,
+                6.0,
+                angle,
+                self.app.chrome_palette().text_dim,
+                gutter,
+            );
         }
     }
 }

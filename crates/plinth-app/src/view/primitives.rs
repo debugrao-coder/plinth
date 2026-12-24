@@ -292,7 +292,13 @@ pub(in crate::view) fn draw_moving_card(
     frame.snapshot_into(rect, &mut shot);
     frame.restore_tinted(&base, Color::hex(0).alpha(0.0));
     let curve = dialog_curve(true, clock);
-    blend_card(frame, &app.chrome_palette(), (rect, &shot), card.radius(), curve);
+    blend_card(
+        frame,
+        &app.chrome_palette(),
+        (rect, &shot),
+        card.radius(),
+        curve,
+    );
     let fx = app.card_fx(card);
     fx.shot = Some((rect, shot));
     fx.base = Some(base);

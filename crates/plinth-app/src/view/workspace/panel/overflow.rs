@@ -48,7 +48,15 @@ pub(super) fn draw_text(
     text: &FileText<'_>,
     clip: Rect,
 ) {
-    let end = ui_text(frame, app, x, row, text.name, app.chrome_palette().text, clip);
+    let end = ui_text(
+        frame,
+        app,
+        x,
+        row,
+        text.name,
+        app.chrome_palette().text,
+        clip,
+    );
     if !text.note.is_empty() {
         ui_text_small(frame, app, end + 8.0, row, text.note, text.color, clip);
     }

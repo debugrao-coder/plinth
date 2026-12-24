@@ -1355,7 +1355,14 @@ pub(in crate::view) fn draw_sidebar_overlay_shadow(app: &App, frame: &mut Frame<
     let covered = frame.covered(body, 0.0);
     // 用主题自己的阴影色：它在深色主题下是 50% 黑、浅色主题下是 14% 黑。写死一个值只会在
     // 其中一套主题上看不见。
-    frame.shadow(body, 0.0, 16.0, 0.0, app.chrome_palette().shadow, Some(covered));
+    frame.shadow(
+        body,
+        0.0,
+        16.0,
+        0.0,
+        app.chrome_palette().shadow,
+        Some(covered),
+    );
 }
 
 #[cfg(test)]
