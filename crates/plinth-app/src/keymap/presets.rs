@@ -640,6 +640,7 @@ pub(super) const VSCODE: &[PresetRow] = &[
         &["ctrl+shift+p", "f1"],
     ),
     row(QuickOpen, Global, &["cmd+p"], &["ctrl+p", "ctrl+e"]),
+    row(SearchNotes, Global, &["cmd+k cmd+n"], &["ctrl+k ctrl+n"]),
     row(GoToSymbol, Global, &["shift+cmd+o"], &["ctrl+shift+o"]),
     row(GoToLine, Global, &["ctrl+g"], &["ctrl+g"]),
     row(GoBack, Global, &["ctrl+-"], &["alt+left"]),

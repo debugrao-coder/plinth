@@ -242,12 +242,11 @@ impl App {
                     && !self.overlays.picker.local_history
                 {
                     self.close_picker();
-                } else if self.notebook_sidebar() {
-                    self.open_notebook_search();
                 } else {
                     self.open_picker();
                 }
             }
+            SearchNotes => self.open_notebook_search(),
             // 和 `⌘P` 一样，已经在列符号时再按一次关掉。
             GoToSymbol if self.overlays.picker.open && self.picker_lists_symbols() => {
                 self.close_picker()
@@ -549,7 +548,6 @@ impl App {
                 }
                 self.press_search_button(SearchButton::Filter);
             }
-            FindInFiles if self.notebook_sidebar() => self.open_notebook_search(),
             FindInFiles => self.open_global_search(false),
             ReplaceInFiles => self.open_global_search(true),
             ReplaceAllInFiles => self.ask_replace_all(),
