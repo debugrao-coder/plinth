@@ -24,14 +24,14 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let Some(alert) = app.overlays.alert.as_ref() else {
         if let Some((clock, _, _)) = app.motion.alert_card.closing() {
             let fade = dialog_curve(false, clock).0;
-            let scrim = app.palette.scrim;
+            let scrim = app.chrome_palette().scrim;
             frame.rect(app.layout.window, scrim.alpha(scrim.a * fade));
         }
         draw_card_ghost(app, frame, Card::Alert);
         return;
     };
 
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let window = app.layout.window;
     let max_w = DIALOG_W.min(window.w - 32.0).max(160.0);
     let min_w = MIN_W.min(max_w);
@@ -64,7 +64,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
 /// 构造提示框卡片的声明式界面树。
 fn build_card(app: &App, alert: &InAppAlert, min_w: f32, max_w: f32) -> Node<'static, AlertPart> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let (size, small) = (app.fonts.ui, app.fonts.ui_small);
 
     let text_block = ui::vstack()

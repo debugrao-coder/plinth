@@ -57,7 +57,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         };
         let field = if source {
             if source_error.is_some() {
-                let p = &app.palette;
+                let p = &app.chrome_palette();
                 frame.stroke(
                     &rounded_outline(anchor.x, anchor.y, anchor.w, anchor.h, 8.0),
                     1.2,
@@ -67,7 +67,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             }
             anchor.inset(10.0, 6.0)
         } else {
-            let p = &app.palette;
+            let p = &app.chrome_palette();
             let shell = Rect::new(
                 anchor.x - 1.0,
                 anchor.y + 1.0,
@@ -117,7 +117,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         };
         app.overlays.picker.input = text;
         if source && let Some(err) = source_error {
-            let p = &app.palette;
+            let p = &app.chrome_palette();
             let small = app.fonts.ui_small;
             let pad_x = 8.0;
             let banner_h = (small * 1.75).round().max(22.0);
@@ -148,7 +148,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         }
     }
 
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     draw_card(frame, p, rect, 8.0, p.popup_bg);
     let basis = ui::text_basis(app.fonts.ui, app.metrics.ui);
     let parts = app
@@ -187,7 +187,7 @@ fn render_choices_card(
     parts: PickerParts,
     placeholder: &str,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let ui_size = app.fonts.ui;
     let small = app.fonts.ui_small;
     let focused = app.focus == Focus::Picker;
@@ -378,7 +378,7 @@ fn render_calendar(
     popup: &PropertyPopup,
     parts: PickerParts,
 ) -> Vec<(Rect, PickerPart)> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let area = parts.list.inset(8.0, CALENDAR_PAD);
     let (year, month) = popup.month;
     let selected_date = date_parts(app.overlays.picker.input.text().trim())

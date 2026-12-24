@@ -31,7 +31,7 @@ const LIST_ROW_H: f32 = 34.0;
 const GROUP_H: f32 = 30.0;
 
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     frame.rect(area, p.editor_bg);
     app.preview.base.layout.area = area;
     app.preview.base.layout.hits.clear();
@@ -81,7 +81,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 }
 
 fn draw_toolbar(app: &mut App, frame: &mut Frame<'_>, bar: Rect) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let size = app.fonts.ui_small;
     frame.rect(bar, p.editor_bg);
     frame.rect(
@@ -362,7 +362,7 @@ fn draw_toolbar(app: &mut App, frame: &mut Frame<'_>, bar: Rect) {
 }
 
 fn draw_error_state(app: &App, frame: &mut Frame<'_>, body: Rect, error: &str) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let size = app.fonts.ui;
     let small = app.fonts.ui_small;
     let card_w = (body.w - 48.0).clamp(240.0, 560.0);
@@ -405,11 +405,19 @@ fn draw_empty_state(app: &App, frame: &mut Frame<'_>, body: Rect) {
         w + 8.0,
         24.0,
     );
-    ui_text(frame, app, row.x, row, msg, app.palette.text_muted, body);
+    ui_text(
+        frame,
+        app,
+        row.x,
+        row,
+        msg,
+        app.chrome_palette().text_muted,
+        body,
+    );
 }
 
 fn draw_list(app: &mut App, frame: &mut Frame<'_>, body: Rect, eval: &EvaluatedView) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let doc_id = app.preview.base.doc;
     let view_idx = eval.view_index;
     let scroll_y = app.preview.base.active_scroll().1 as f32;
@@ -590,7 +598,7 @@ pub(super) fn draw_group_header(
         count,
         collapsed,
     } = group;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let hovered = matches!(
         app.pointer.hover,
         Hover::Base(Target::GroupToggle(idx)) if idx == group_idx
@@ -640,7 +648,7 @@ pub(super) fn draw_cell_content(
     record_index: usize,
     col_index: usize,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let is_note = col.prop.note_key().is_some();
     let kind = app.preview.base.prop_kind(&col.prop);
     let is_checkbox = kind == Some(Kind::Checkbox) || matches!(value, CellValue::Bool(_));
@@ -793,7 +801,7 @@ fn draw_checkbox(frame: &mut Frame<'_>, p: &Palette, cell: Rect, checked: bool, 
 }
 
 fn draw_pills(app: &App, frame: &mut Frame<'_>, cell: Rect, clip: Rect, items: &[String]) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let size = app.fonts.ui_small;
     let pill_h = 20.0_f32.min((cell.h - 6.0).max(16.0));
     let py = cell.y + (cell.h - pill_h) / 2.0;
@@ -836,7 +844,7 @@ fn draw_active_cell_edit(app: &mut App, frame: &mut Frame<'_>, body: Rect) {
         return;
     };
     edit.anchor = live_rect;
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let focused = app.focus == Focus::BaseCell;
     let x = live_rect.x - 1.0;
     let max_w = (body.right() - 6.0 - x).max(48.0);
@@ -920,6 +928,6 @@ pub(super) fn draw_vertical_scrollbar(
     let thumb = crate::layout::scrollbar_thumb(track, vis, content);
     let look = app.scrollbar_look(area, owner, scroll_y, thumb.map(|_| track));
     if let Some(thumb) = thumb {
-        crate::view::draw_thumb(frame, &app.palette, thumb, look);
+        crate::view::draw_thumb(frame, &app.chrome_palette(), thumb, look);
     }
 }

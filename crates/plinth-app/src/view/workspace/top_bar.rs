@@ -41,7 +41,7 @@ pub(in crate::view) fn draw_window_controls(app: &App, frame: &mut Frame<'_>) {
     if app.layout.controls.w <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let window = app.layout.window;
     for (button, control) in app.window_control_rects() {
         let hovered = app.pointer.hover == Hover::WindowControl(control);
@@ -177,7 +177,7 @@ const TAB_LIST_GAP: f32 = 2.0;
 /// 放不下时可以横向滚动，被裁掉的一端渐隐，新建按钮和列出全部标签的「⌄」固定在右端。
 /// 同时更新 `app.tabs` 中的几何信息和各标签的命中区域。
 fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
-    let p = &{ app.palette };
+    let p = &app.chrome_palette();
     let area = app.layout.tabs;
     let top = area.y + TAB_TOP_INSET;
     let tab_h = (area.h - TAB_TOP_INSET).max(0.0);
@@ -480,7 +480,7 @@ pub(in crate::view) fn draw_terminal_button(app: &App, frame: &mut Frame<'_>) {
     if button.w <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let enabled = app.terminal_enabled();
     let opacity = app.motion.module_fx.terminal.opacity(enabled);
     let dim = if app.focus_chrome_dimmed() { 0.18 } else { 1.0 };
@@ -511,7 +511,7 @@ pub(in crate::view) fn draw_settings_button(app: &App, frame: &mut Frame<'_>) {
     if button.w <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let dim = if app.focus_chrome_dimmed() { 0.18 } else { 1.0 };
     let hovered = app.pointer.hover == Hover::SettingsButton;
     let pressed = app.settings.open;
@@ -533,7 +533,7 @@ fn draw_focus_mode_button(app: &mut App, frame: &mut Frame<'_>) {
     if rect.w <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let bar = app.layout.top_bar;
     let hovered = app.pointer.hover == Hover::FocusMode;
     let active = app.markdown_focus();
@@ -557,7 +557,7 @@ fn draw_browser_button(app: &App, frame: &mut Frame<'_>) {
     if button.w <= 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let present = app.browser_page().is_some();
     let share = app.motion.module_fx.browser.share(present);
     let opacity = app.motion.module_fx.browser.opacity(present);
@@ -586,7 +586,7 @@ fn draw_preview_button(app: &mut App, frame: &mut Frame<'_>) {
     let Some(current) = app.motion.module_fx.preview_mode.filter(|_| group.w > 0.0) else {
         return;
     };
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let share = app.motion.module_fx.preview.share(present);
     let opacity = app.motion.module_fx.preview.opacity(present);
     let segments = crate::layout::preview_segments(group);
@@ -633,7 +633,7 @@ fn draw_tab(
     view: Rect,
     _flare_clip: Rect,
 ) -> TabHit {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let doc = &app.editor.documents[index];
     let active = app.editor.active == Some(index);
     let hovered = matches!(app.pointer.hover, Hover::Tab(i, _) if i == index);

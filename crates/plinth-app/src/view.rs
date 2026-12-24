@@ -83,24 +83,30 @@ fn tab_strip_shown(app: &App) -> bool {
 /// `App::declare_base` 事先向渲染器声明，使其随窗口背景色一趟绘制（见 [`Frame::base`]）。
 /// 侧栏收起时其矩形位于窗口之外。
 pub(crate) fn base(app: &App) -> [(Rect, Color); 3] {
-    let (l, p) = (&app.layout, &app.palette);
-    let top_bg = if tab_strip_shown(app) || app.panes.card.is_some() {
-        p.tab_strip_bg()
-    } else {
-        p.editor_bg
-    };
-    let top_bar = match app.panes.card {
+    let (l, p) = (&app.layout, &app.chrome_palette());
+    let card = app.panes.card;
+    let top = app.chrome_palette();
+    let mut top_bar = match card {
         Some(card) => Rect::new(card.x, app.panes.area.y, card.w, TOP_BAR),
         None if !tab_strip_shown(app) => {
             Rect::new(l.top_bar.x, 0.0, l.top_bar.w, l.top_bar.bottom())
         }
         None => l.top_bar,
     };
+    if app.html_chrome_bg.is_some() && card.is_none() {
+        // 顶栏跟着页面颜色时，把顶栏上方那条窗口底色一起铺上，窗口顶端连成一整块。
+        top_bar = Rect::new(top_bar.x, 0.0, top_bar.w, top_bar.bottom());
+    }
+    let top_bg = if tab_strip_shown(app) || card.is_some() {
+        top.tab_strip_bg()
+    } else {
+        top.editor_bg
+    };
     [
         (l.sidebar, p.sidebar_bg),
         (top_bar, top_bg),
         // 拆分后编辑区只是前台窗格的那一块：底色铺满整个卡片。
-        (app.panes.card.unwrap_or(l.editor), p.editor_bg),
+        (card.unwrap_or(l.editor), p.editor_bg),
     ]
 }
 
@@ -120,7 +126,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, _front: bool) {
 
 /// 绘制窗格之间的分隔线；悬停或拖动时用强调色突出。
 fn draw_pane_dividers(app: &App, frame: &mut Frame<'_>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     for divider in &app.panes.dividers {
         let active = app.active_pane_divider() == Some(divider.index);
         let color = if active { p.accent } else { p.chrome_border() };
@@ -134,11 +140,16 @@ fn draw_tab_drop(app: &App, frame: &mut Frame<'_>) {
     use crate::app::workspace::panes::TabDrop;
     match app.panes.drop {
         Some((TabDrop::Into { at: Some(_), .. }, line)) => {
-            frame.rect(line, app.palette.accent);
+            frame.rect(line, app.chrome_palette().accent);
         }
         Some((_, area)) => {
             let area = area.inset(6.0, 6.0);
-            frame.rect_clipped(area, app.palette.drop_target, RADIUS_ISLAND - 4.0, area);
+            frame.rect_clipped(
+                area,
+                app.chrome_palette().drop_target,
+                RADIUS_ISLAND - 4.0,
+                area,
+            );
         }
         None => {}
     }
@@ -257,11 +268,27 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     terminal::draw_terminal(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame, !covered);
+    // 悬停滑出的侧栏盖住原生网页视图时，网页视图先藏起来；把最近一帧网页画面垫在编辑区，
+    // 侧栏像盖在页面上一样滑出，页面内容不重排也不消失。
+    #[cfg(target_os = "macos")]
+    if app.sidebar_covers_html_preview()
+        && let Some(snapshot) = app.preview.html.snapshot_for_current()
+    {
+        let area = snapshot.area();
+        let (width, height, rgba) = snapshot.pixels();
+        let clip = app.layout.window;
+        let scale = frame.scale();
+        if (area.w * scale).round() as u32 == width && (area.h * scale).round() as u32 == height {
+            frame.pixels((area.x, area.y), width, height, rgba, clip);
+        } else {
+            frame.pixels_scaled(area, width, height, rgba, clip);
+        }
+    }
     // 与 Winc 一致：先修整编辑区圆角，再画浮层侧栏，避免后续描边压到侧栏。
     if overlay_sidebar {
         draw_sidebar_overlay_shadow(app, frame);
         // 滑出的侧栏盖住整块，含顶栏那条：标签被压在下面，侧栏头部完整可见。
-        frame.rect(sidebar_overlay_body(app), app.palette.sidebar_bg);
+        frame.rect(sidebar_overlay_body(app), app.chrome_palette().sidebar_bg);
         draw_sidebar(app, frame);
     }
     // 主菜单按钮、侧栏开关和窗口按钮画在终端与浮层侧栏之上：面板在右边、最大化且侧栏收起时
@@ -398,7 +425,7 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool) {
         round_editor_corners(app, frame);
     }
     if l.terminal.w > 0.0 && l.terminal.h > 0.0 && app.terminal_fill() < 1.0 {
-        let border = app.palette.chrome_border();
+        let border = app.chrome_palette().chrome_border();
         if app.terminal.drawn_right {
             frame.rect(
                 Rect::new(l.editor.right(), l.terminal.y, TERMINAL_GAP, l.terminal.h),
@@ -416,7 +443,7 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool) {
 /// 修整贴边编辑区纸面的左上圆角及外沿，不在顶栏与编辑区之间绘制分隔线。
 fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
     let l = &app.layout;
-    let border = app.palette.chrome_border();
+    let border = app.chrome_palette().chrome_border();
     if let Some(sheet) = app.panes.card {
         if sheet.x >= 1.0 {
             frame.rect(
@@ -452,7 +479,12 @@ fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
     } else {
         0.0
     };
-    round_rect_corners(frame, sheet, [tl, 0.0, 0.0, 0.0], app.palette.frame_bg);
+    round_rect_corners(
+        frame,
+        sheet,
+        [tl, 0.0, 0.0, 0.0],
+        app.chrome_palette().frame_bg,
+    );
 
     if sheet.x >= 1.0 {
         let left_top = sheet.y + tl;
@@ -514,7 +546,7 @@ pub(crate) fn draw_window_frame(app: &App, frame: &mut Frame<'_>) {
     let Some((radius, transparent_corners)) = app.window_frame_chrome() else {
         return;
     };
-    let border = if app.palette.dark {
+    let border = if app.chrome_palette().dark {
         Color::hex(0xffffff).alpha(if app.window.focused { 0.12 } else { 0.08 })
     } else {
         Color::hex(0x000000).alpha(if app.window.focused { 0.14 } else { 0.09 })
@@ -558,7 +590,12 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
         Some(DropZone::Tree(_)) | None => return,
     };
     let area = area.inset(6.0, 6.0);
-    frame.rect_clipped(area, app.palette.drop_target, RADIUS_ISLAND - 4.0, area);
+    frame.rect_clipped(
+        area,
+        app.chrome_palette().drop_target,
+        RADIUS_ISLAND - 4.0,
+        area,
+    );
 }
 
 /// 绘制拖动文件树条目时跟随鼠标的小卡片，位于鼠标右下方，内容为被拖动条目的图标和名称。
@@ -567,7 +604,7 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
 /// 从中间截短；该上限取自调参：常见的文件名在 240 逻辑像素内可以完整显示，更长的名称已难以
 /// 辨认。卡片宽度按图标与内边距（逻辑像素）算出。
 fn draw_tree_drag(app: &App, frame: &mut Frame<'_>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     if let Some(drag) = app.tree_dragging() {
         let single_lifted = app.notebook_sidebar()
             && drag.paths.len() == 1
@@ -601,7 +638,7 @@ fn draw_tree_drag(app: &App, frame: &mut Frame<'_>) {
 }
 
 fn draw_lifted_tree_row(app: &App, frame: &mut Frame<'_>, card: Rect, name: &str, kind: EntryKind) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let covered = frame.covered(card, RADIUS_ROW);
     frame.shadow(card, RADIUS_ROW, 10.0, 3.0, p.shadow, Some(covered));
     frame.rounded(card, p.popup_bg, RADIUS_ROW);
@@ -646,13 +683,19 @@ fn draw_tab_drag(app: &App, frame: &mut Frame<'_>) {
         n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
     };
     let (card, icon_x, cy) = draw_drag_card(app, frame, name);
-    draw_file_icon(frame, &app.palette, (icon_x + 1.5, cy), &file, card);
+    draw_file_icon(
+        frame,
+        &app.chrome_palette(),
+        (icon_x + 1.5, cy),
+        &file,
+        card,
+    );
 }
 
 /// 在鼠标右下方画拖动时的卡片和名称 `name`（按住 `⌥` 时注明复制），返回卡片、图标的横坐标和
 /// 中线。
 fn draw_drag_card(app: &App, frame: &mut Frame<'_>, name: Cow<'_, str>) -> (Rect, f32, f32) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let window = app.layout.window;
     let (x, y) = app.mouse();
     // 按住 ⌥ 松开时执行复制。

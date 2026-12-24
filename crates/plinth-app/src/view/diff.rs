@@ -40,7 +40,7 @@ fn draw_hunk_focus(app: &App, frame: &mut Frame<'_>, pane: Rect, (y0, y1): (f32,
     const MARK: f32 = 3.0;
     /// 高亮开始时强调色的不透明度（0 到 1）：可辨认跳转位置，又不遮挡文字。
     const PULSE_ALPHA: f32 = 0.28;
-    let accent = app.palette.accent;
+    let accent = app.chrome_palette().accent;
     if y1 > y0 {
         if let Some(pulse) = app.diff.pulse {
             let band = Rect::new(pane.x, y0, pane.w, y1 - y0);
@@ -155,7 +155,7 @@ fn draw_header(
     scroll: f64,
     hits: &mut Vec<(Rect, DiffTarget)>,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let header = parts.header;
     frame.rect(header, p.editor_bg);
     frame.rect(
@@ -465,7 +465,7 @@ fn draw_pane_rules(
     parts: &DiffParts,
     ends: [f32; 2],
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let body = parts.body;
     let rule = p.separator.alpha(p.separator.a * 0.7);
     for (side, x) in [
@@ -492,7 +492,7 @@ fn draw_line_number(
     number.clear();
     let _ = write!(number, "{}", line + 1);
     let x = pane.number_end - number.chars().count() as f32 * app.metrics.cell;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     frame.text(
         FontKind::Mono,
         app.fonts.code,
@@ -516,7 +516,7 @@ fn draw_body(
     edit: &EditState,
     hits: &mut Vec<(Rect, DiffTarget)>,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let lh = app.fonts.line_height;
     let body = parts.body;
     let (ascent, descent) = (app.metrics.mono.ascent, app.metrics.mono.descent);
@@ -1012,7 +1012,7 @@ fn draw_overview(
     parts: &DiffParts,
     index: usize,
 ) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let doc = &app.editor.documents[index];
     let scroll = (doc.scroll_line * f64::from(app.fonts.line_height)) as f32;
     let owner = doc.id.0;

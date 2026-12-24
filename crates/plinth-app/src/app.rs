@@ -292,6 +292,32 @@ pub enum UserEvent {
     Wrapped,
     /// 确认框上确认了全部替换；参数为弹出确认框时结果列表中的匹配总数。
     ReplaceAllConfirmed(usize),
+    /// HTML 预览页面报告了自己的主背景色：页面编号（见 `plinth-preview://preview/<编号>/`）与颜色。
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    HtmlChrome {
+        page: u64,
+        color: plinth_render::Color,
+    },
+    /// 原生网页视图是第一响应者时鼠标移动经系统事件监视器转来（窗口坐标，逻辑像素）。
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    PointerMoved {
+        x: f32,
+        y: f32,
+    },
+    /// 页面内容或尺寸变化后需要重新截一张预览快照：页面编号。
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    HtmlSnapshotNeeded {
+        page: u64,
+    },
+    /// 预览快照已解码：页面编号、捕获时的网页区域（逻辑像素）、像素宽高与 RGBA 数据。
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    HtmlSnapshot {
+        page: u64,
+        area: plinth_render::Rect,
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    },
 }
 
 /// 编辑区顶部输入条的当前用途。
@@ -766,6 +792,8 @@ pub struct App {
     // 外观
     /// 当前主题的颜色。
     pub palette: Palette,
+    /// HTML 预览当前页面的主背景色；有值时顶栏底色跟随它，让标题栏和页面连成一体。
+    pub(crate) html_chrome_bg: Option<plinth_render::Color>,
     /// 当前已解析主题。
     pub(crate) active_theme: std::sync::Arc<plinth_theme::Theme>,
     /// 随机主题混合器生成的临时实时预览主题（未保存前生效，关闭或改选主题后清空）。

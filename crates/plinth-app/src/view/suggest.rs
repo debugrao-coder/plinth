@@ -169,7 +169,7 @@ pub(super) fn draw_suggest(app: &mut App, frame: &mut Frame<'_>) {
     };
     let tree = build_card(
         SuggestCardArgs {
-            palette: app.palette,
+            palette: app.chrome_palette(),
             fonts: (size, small),
             basis,
             selected: app.preview.markdown.suggest.selected,

@@ -36,7 +36,7 @@ pub(in crate::view) fn draw_outline(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
     app.sync_outline(web_time::Instant::now());
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let clip = app.layout.sidebar.intersect(section);
     if app.panels.sidebar.view == crate::layout::SidebarView::Outline {
         let header = app.outline_header();
@@ -191,7 +191,7 @@ fn draw_note_headings(
     let first = layout
         .rows
         .partition_point(|row| row.top + row.height <= scroll);
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     for (i, row) in layout.rows.iter().enumerate().skip(first) {
         let y = list.y + row.top - scroll;
         if y >= list.bottom() {
@@ -232,7 +232,7 @@ fn draw_note_headings(
 
 /// 绘制标题行右端的「全部折叠」（有展开着的符号时）或「全部展开」按钮。
 fn draw_fold_all(app: &App, frame: &mut Frame<'_>, button: Rect, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let hovered = app.pointer.hover == Hover::Outline(OutlineTarget::FoldAll);
     draw_button(frame, p, button, clip, hovered, false);
     let color = if hovered { p.text } else { p.text_muted };
@@ -253,7 +253,7 @@ fn draw_rows(
     list: Rect,
     hits: &mut Vec<(Rect, OutlineTarget)>,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let layout = app.outline_layout();
     let rows = &layout.rows;
     let content = (rows.len() + 1) as f32 * TREE_ROW - layout.hidden;

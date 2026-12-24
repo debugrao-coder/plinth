@@ -40,7 +40,10 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect) -> Option<R
         thumb.map(|_| body),
     );
     if let Some(thumb) = thumb {
-        let color = look.color(app.palette.scrollbar, app.palette.scrollbar_active);
+        let color = look.color(
+            app.chrome_palette().scrollbar,
+            app.chrome_palette().scrollbar_active,
+        );
         frame.rounded(thumb, color, 2.0);
     }
 
@@ -49,14 +52,14 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect) -> Option<R
 }
 
 fn draw_card_box(app: &App, frame: &mut Frame<'_>, rect: Rect, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     frame.rect_clipped(rect, p.editor_bg, CARD_RADIUS, clip);
     let outline = icons::rounded_outline(rect.x, rect.y, rect.w, rect.h, CARD_RADIUS);
     frame.stroke(&outline, 1.0, p.border, clip);
 }
 
 fn draw_pill(app: &App, frame: &mut Frame<'_>, rect: Rect, text: &str, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     frame.rect_clipped(rect, p.group_bg, rect.h / 2.0, clip);
     let outline = icons::rounded_outline(rect.x, rect.y, rect.w, rect.h, rect.h / 2.0);
     frame.stroke(&outline, 1.0, p.border, clip);
@@ -74,7 +77,7 @@ fn draw_overview(
     if card.rect.bottom() < clip.y || card.rect.y > clip.bottom() {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     draw_card_box(app, frame, card.rect, clip);
 
     let title_row = Rect::new(
@@ -132,7 +135,7 @@ fn draw_empty_card(
     if rect.bottom() < clip.y || rect.y > clip.bottom() {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     draw_card_box(app, frame, rect, clip);
     let title_row = Rect::new(rect.x + CARD_PAD_X, rect.y + CARD_PAD_Y, rect.w, 22.0);
     ui_text(
@@ -159,7 +162,7 @@ fn draw_item_card(app: &App, frame: &mut Frame<'_>, card: &ExtItemCard, clip: Re
     if card.rect.bottom() < clip.y || card.rect.y > clip.bottom() {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     draw_card_box(app, frame, card.rect, clip);
 
     let title_row = Rect::new(

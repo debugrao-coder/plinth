@@ -15,7 +15,7 @@ const TOGGLE: f32 = 16.0;
 const TOOLBAR: f32 = 38.0;
 
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
-    let (p, size, hover) = (&app.palette, app.fonts.ui_small, app.pointer.hover);
+    let (p, size, hover) = (&app.chrome_palette(), app.fonts.ui_small, app.pointer.hover);
     let view = &mut app.preview.json;
     view.area = area;
     frame.rect(area, p.editor_bg);

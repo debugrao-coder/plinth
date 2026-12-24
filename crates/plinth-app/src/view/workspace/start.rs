@@ -92,7 +92,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 }
 
 fn draw_actions(app: &mut App, frame: &mut Frame<'_>, x: f32, y: f32, w: f32, clip: Rect) -> f32 {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let mut y = section_title(app, frame, t!("workspace-start-section-start"), x, y, w);
     let actions = actions();
     if actions.is_empty() || w <= 0.0 {
@@ -149,7 +149,7 @@ fn draw_recent(
     recent: usize,
     editor: Rect,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     y += SECTION_GAP;
     y = section_title(app, frame, t!("workspace-start-section-recent"), x, y, w);
 
@@ -218,7 +218,7 @@ fn draw_recent(
 }
 
 fn draw_brand_header(app: &App, frame: &mut Frame<'_>, x: f32, y: f32, w: f32, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let tile = Rect::new(x, y + 2.0, 40.0, 40.0);
     if let Some(pixels) = app_icon() {
         // icon.svg 在 1024×1024 画布内居中绘制 920×920 圆角底板（四周各有 52 透明边距）。
@@ -260,7 +260,7 @@ fn draw_brand_header(app: &App, frame: &mut Frame<'_>, x: f32, y: f32, w: f32, c
 
 fn section_title(app: &App, frame: &mut Frame<'_>, text: &str, x: f32, y: f32, w: f32) -> f32 {
     let rect = Rect::new(x, y, w, SECTION_TITLE);
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     ui_text_small(
         frame,
         app,

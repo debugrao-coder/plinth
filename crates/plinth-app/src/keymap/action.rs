@@ -13,6 +13,7 @@ mod english;
 pub enum Action {
     ShowCommands,
     QuickOpen,
+    SearchNotes,
     RecentFiles,
     GoToSymbol,
     GoToLine,
@@ -368,6 +369,7 @@ impl Action {
         match self {
             ShowCommands => t!("cmd-show-commands"),
             QuickOpen => t!("cmd-quick-open"),
+            SearchNotes => t!("cmd-search-notes"),
             RecentFiles => t!("cmd-recent-files"),
             GoToSymbol => t!("cmd-go-to-symbol"),
             GoToLine => t!("cmd-go-to-line"),
@@ -646,6 +648,7 @@ impl Action {
         match self {
             ShowCommands
             | QuickOpen
+            | SearchNotes
             | RecentFiles
             | GoToSymbol
             | GoToLine
@@ -1085,6 +1088,7 @@ pub const ACTIONS: &[Action] = {
     use Action::*;
     &[
         QuickOpen,
+        SearchNotes,
         RecentFiles,
         GoToSymbol,
         GoToLine,

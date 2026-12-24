@@ -13,7 +13,7 @@ use crate::ui::{self, TextAlign};
 /// 绘制对话框：遮罩，再绘制卡片（淡入途中按 [`draw_moving_card`] 整张叠上去）。
 pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let layout = app.dialog_layout();
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     match app.motion.dialog_card.motion {
         Some((true, clock)) => {
             let fade = dialog_curve(true, clock).0;
@@ -27,14 +27,14 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     let card = layout.card;
     draw_moving_card(app, frame, Card::Dialog, card, |app, frame| {
-        draw_card_frame(frame, &app.palette, card, RADIUS_CARD);
+        draw_card_frame(frame, &app.chrome_palette(), card, RADIUS_CARD);
         draw_question(app, frame, &layout);
     });
 }
 
 /// 关闭后淡出期间绘制：遮罩和卡片一起淡出。
 pub(super) fn draw_ghost(app: &mut App, frame: &mut Frame<'_>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     if let Some((clock, _, _)) = app.motion.dialog_card.closing() {
         let fade = dialog_curve(false, clock).0;
         frame.rect(app.layout.window, p.scrim.alpha(p.scrim.a * fade));
@@ -44,7 +44,7 @@ pub(super) fn draw_ghost(app: &mut App, frame: &mut Frame<'_>) {
 
 /// 绘制表单卡片：标题行、只读信息、输入框和底部按钮。
 fn draw_question(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let Some(dialog) = &app.overlays.form_dialog else {
         return;
     };
@@ -106,7 +106,7 @@ fn render_dialog_header(
     hover: Option<DialogPart>,
 ) {
     let node = widgets::dialog_header(
-        &app.palette,
+        &app.chrome_palette(),
         app.fonts.ui,
         title,
         hover == Some(DialogPart::Close),
@@ -127,7 +127,7 @@ fn render_right_labels<'a>(
     rects: &[Rect],
     labels: impl IntoIterator<Item = &'a str>,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let basis = ui::text_basis(app.fonts.ui, app.metrics.ui);
     for (&rect, label) in rects.iter().zip(labels) {
         let node = ui::text::<()>(label)
@@ -159,7 +159,7 @@ fn render_dialog_footer(
     );
     let normalized = error.map(|e| Cow::Owned(e.split_whitespace().collect::<Vec<_>>().join(" ")));
     let node = widgets::dialog_footer(
-        &app.palette,
+        &app.chrome_palette(),
         (app.fonts.ui, app.fonts.ui_small),
         normalized,
         ButtonSpec {
@@ -193,7 +193,7 @@ fn draw_field(
     part: DialogPart,
     placeholder: &str,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let focused = app.focus == crate::app::Focus::Dialog
         && app
             .overlays

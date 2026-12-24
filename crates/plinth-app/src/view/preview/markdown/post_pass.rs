@@ -36,7 +36,7 @@ pub(super) fn draw_post_overlays(
     bars: &[TableBarEntry],
 ) {
     let _ = pad;
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let search = &app.bars.search;
     if live
         && app.layout.search.h > 0.0
@@ -197,7 +197,7 @@ fn draw_heading_badges(
     if badge_x < area.x + 2.0 {
         return;
     }
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let label_size = (app.fonts.ui_small - 1.5).max(10.0);
     let fallback_offset = app.markdown_base_size() * 0.7;
     for (b, block) in parsed.blocks.iter().enumerate() {

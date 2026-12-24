@@ -9,7 +9,7 @@ pub(super) fn draw_list(app: &mut App, frame: &mut Frame<'_>) {
     let Some(list) = app.terminal_tab_list() else {
         return;
     };
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let clip = list.intersect(app.layout.terminal);
     frame.rect_clipped(
         Rect::new(list.x, list.y, 1.0, list.h),
@@ -64,7 +64,7 @@ pub(super) fn draw_list(app: &mut App, frame: &mut Frame<'_>) {
 }
 
 fn draw_new(app: &mut App, frame: &mut Frame<'_>, list: Rect, clip: Rect) {
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     let row = Rect::new(
         list.x + TAB_GAP,
         list.y + TAB_GAP,
@@ -153,7 +153,7 @@ fn draw_row(
         app.hits.terminal.push((hit, HeaderHit::Tab(i)));
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let tab = &app.terminal.tabs[i];
     let active = i == app.terminal.active;
     let hovered = matches!(app.pointer.hover, Hover::TerminalHeader(HeaderHit::Tab(j) | HeaderHit::Close(j)) if i == j);

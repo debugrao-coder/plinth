@@ -46,7 +46,10 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect) -> Option<R
         thumb.map(|_| body),
     );
     if let Some(thumb) = thumb {
-        let color = look.color(app.palette.scrollbar, app.palette.scrollbar_active);
+        let color = look.color(
+            app.chrome_palette().scrollbar,
+            app.chrome_palette().scrollbar_active,
+        );
         frame.rounded(thumb, color, 2.0);
     }
 
@@ -58,7 +61,7 @@ fn draw_beta_banner(app: &App, frame: &mut Frame<'_>, banner: &BetaBanner, clip:
     if banner.rect.bottom() < clip.y || banner.rect.y > clip.bottom() {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     frame.rect_clipped(banner.rect, p.editor_bg, CARD_RADIUS, clip);
     let outline = icons::rounded_outline(
         banner.rect.x,
@@ -117,7 +120,7 @@ fn draw_card(
     if card.rect.bottom() < clip.y || card.rect.y > clip.bottom() {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     frame.rect_clipped(card.rect, p.editor_bg, CARD_RADIUS, clip);
     let outline = icons::rounded_outline(
         card.rect.x,
@@ -213,7 +216,7 @@ fn draw_card(
 }
 
 fn draw_header_action(app: &App, frame: &mut Frame<'_>, action: &HeaderAction, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let hovered = action
         .part
         .is_some_and(|part| app.settings.hover == Some(part));
@@ -273,7 +276,7 @@ fn draw_header_action(app: &App, frame: &mut Frame<'_>, action: &HeaderAction, c
 }
 
 fn draw_snippet(app: &App, frame: &mut Frame<'_>, snippet: &SnippetBox, clip: Rect, copied: bool) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let hovered = app.settings.hover == Some(SettingsPart::Action(snippet.setting));
     frame.rect_clipped(snippet.rect, p.group_bg, SNIPPET_RADIUS, clip);
     if hovered {

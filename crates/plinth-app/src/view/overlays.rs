@@ -40,7 +40,7 @@ fn draw_search_bar(
     find: &mut TextField,
     replace: &mut TextField,
 ) -> Option<Rect> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let bar = app.layout.search;
     let parts = SearchParts::new(bar);
     let search = &app.bars.search;
@@ -223,7 +223,7 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
 
     let caret = {
         let app = &*app;
-        let p = &app.palette;
+        let p = &app.chrome_palette();
         let bar = app.prompt_bar();
 
         // 跳转到行、储藏说明，或者输入新标签的名字。
@@ -289,7 +289,7 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
 /// 绘制面板中第 `i` 条结果所在行 `row` 的底色：选中的那一行铺选中色，鼠标悬停的那一行铺
 /// 悬停色。
 fn draw_pick_row(app: &App, frame: &mut Frame<'_>, row: Rect, i: usize, clip: Rect) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let color = if i == app.overlays.picker.selected {
         p.selected_inactive
     } else if app.pointer.hover == Hover::PickerRow(i) {
@@ -452,7 +452,7 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
 
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     frame.rect_clipped(
         Rect::new(bar.x + 1.0, bar.bottom(), bar.w - 2.0, 1.0),
         p.border,
@@ -691,7 +691,7 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
 /// 绘制命令面板的结果列表：命令名，其后是淡色的英文名，右侧是快捷键；最近执行过的命令
 /// 分组的第一行标注「最近使用」。
 fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let list = parts.list;
     if app.overlays.picker.hits.is_empty() {
         let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
@@ -781,7 +781,7 @@ fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
 /// 绘制语言列表：当前文档的语言前面打勾，名字中命中查询的字标出，右侧淡色写出扩展名。
 fn draw_language_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
     use crate::app::LanguageRow;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let list = parts.list;
     if app.overlays.picker.hits.is_empty() {
         let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
@@ -832,7 +832,7 @@ fn draw_language_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
 
 /// 绘制当前文档的符号列表：名称，其后是淡色的上级符号（所属的类型或标题），右侧是淡色的符号种类。
 fn draw_symbol_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let list = parts.list;
     let empty = match &app.overlays.picker.symbols {
         None => Some(t!("workspace-no-open-file")),
@@ -888,7 +888,7 @@ fn draw_symbol_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
 
 /// 绘制单文档本地版本历史列表：快照时间，其后是淡色的首行内容预览，右端显示快照大小。
 fn draw_local_history_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let list = parts.list;
     if app.overlays.picker.hits.is_empty() {
         let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
@@ -965,7 +965,7 @@ fn draw_folder_rows(
     frame: &mut Frame<'_>,
     parts: &PickerParts,
 ) -> Vec<(Rect, PickerPart)> {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let list = parts.list;
     if app.overlays.picker.hits.is_empty() {
         let root = app.editor.root();
@@ -1117,7 +1117,7 @@ pub(super) fn draw_conflict(
     frame: &mut Frame<'_>,
 ) -> Option<(Rect, Vec<(Rect, ConflictAction)>)> {
     let name = app.active_conflict()?;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let area = app.overlay_area();
     let font = app.fonts.ui;
 
@@ -1206,7 +1206,7 @@ pub(super) fn draw_deleted(
         return None;
     }
     let name = app.active_deleted()?;
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let area = app.overlay_area();
     let font = app.fonts.ui;
 
@@ -1316,7 +1316,7 @@ fn draw_notice(
     mark: Option<NoticeKind>,
     dy: f32,
 ) -> (Rect, Option<Rect>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let area = app.overlay_area();
     let button_w = label.map_or(0.0, |label| {
         frame.measure(FontKind::Ui, app.fonts.ui, label) + 16.0 + 8.0

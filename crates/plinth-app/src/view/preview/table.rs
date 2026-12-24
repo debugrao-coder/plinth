@@ -65,7 +65,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, index: usize, 
         return;
     };
 
-    let p = &{ app.palette };
+    let p = &{ app.chrome_palette() };
     app.preview.table_layout.area = area;
     frame.rect(area, p.editor_bg);
     let bar = (table.sheets.len() > 1 || sheet.truncated)
@@ -309,7 +309,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, index: usize, 
     let area = ScrollArea::TableHorizontal;
     let look = app.scrollbar_look(area, id.0, sx, thumb.map(|_| body));
     if let Some(thumb) = thumb {
-        crate::view::draw_thumb(frame, &app.palette, thumb, look);
+        crate::view::draw_thumb(frame, &app.chrome_palette(), thumb, look);
     }
 
     app.preview.table_layout.edges = edges;
@@ -330,7 +330,7 @@ fn draw_label(
     picked: bool,
     centered: bool,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let size = app.fonts.ui_small;
     let clip = cell.intersect(clip);
     if picked {
@@ -364,7 +364,7 @@ fn draw_cell_card(
     text: &str,
     scroll: f32,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let size = app.fonts.ui;
     let line_h = (size * 1.5).round();
     let room = body.inset(CARD_GAP, CARD_GAP);
@@ -507,14 +507,14 @@ fn draw_cell(app: &App, frame: &mut Frame<'_>, cell: Rect, text: &str, clip: Rec
         left,
         baseline,
         &fitted,
-        app.palette.text,
+        app.chrome_palette().text,
         clip,
     );
 }
 
 /// 绘制底部一栏：左边各张工作表的标签（当前的一张有底色），右边说明表格是否被截断。
 fn draw_bar(app: &mut App, frame: &mut Frame<'_>, bar: Rect, table: &Table, current: usize) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let size = app.fonts.ui_small;
     frame.rect(bar, p.sidebar_bg);
     frame.rect(Rect::new(bar.x, bar.y, bar.w, 1.0), p.border);

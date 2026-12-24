@@ -9,6 +9,7 @@ impl Action {
         match self {
             ShowCommands => "Show All Commands",
             QuickOpen => "Go to File",
+            SearchNotes => "Search Notes",
             RecentFiles => "Recent Files in Workspace",
             GoToSymbol => "Go to Symbol in Editor",
             GoToLine => "Go to Line",

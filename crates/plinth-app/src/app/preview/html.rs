@@ -13,6 +13,7 @@ impl App {
     ///
     /// Source 不创建网页；Split 让原文继续在左侧编辑，右侧显示网页；Preview 覆盖整个
     /// 编辑区。网页不能盖住 Plinth 的弹出菜单、表单或警告，也不能在切走后继续接收输入。
+    /// 悬停滑出的侧栏盖住网页时先隐藏原生视图，由软件层把最近的快照垫在侧栏下面。
     pub(crate) fn sync_html_preview(&mut self) {
         let window = self.window.handle.clone();
         let visible = window.is_some()
@@ -20,7 +21,8 @@ impl App {
             && self.popup().is_none()
             && !self.overlays.picker.open
             && self.overlays.alert.is_none()
-            && self.overlays.form_dialog.is_none();
+            && self.overlays.form_dialog.is_none()
+            && !self.sidebar_covers_html_preview();
 
         let page = self.editor.active().and_then(|doc| {
             if doc.preview_kind() != Some(PreviewKind::Html) {
@@ -51,15 +53,18 @@ impl App {
         });
 
         let Some((area, page)) = page else {
+            // 预览关掉或换成别的标签：顶栏随之回到主题配色。
+            self.html_chrome_bg = None;
             self.preview
                 .html
-                .sync(window.as_ref(), Rect::default(), false, None);
+                .sync(window.as_ref(), Rect::default(), false, None, None);
             return;
         };
-        if let Some(error) = self
-            .preview
-            .html
-            .sync(window.as_ref(), area, visible, Some(page))
+        let proxy = self.link.proxy.clone();
+        if let Some(error) =
+            self.preview
+                .html
+                .sync(window.as_ref(), area, visible, Some(page), proxy)
         {
             self.notify(NoticeKind::Error, t!("preview-html-failed", error = error));
         }

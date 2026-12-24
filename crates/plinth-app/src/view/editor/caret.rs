@@ -228,9 +228,9 @@ pub(super) fn draw_wrapped_selection(
 /// 返回选区的底色；编辑区没有键盘焦点时使用较淡的 `Palette::selection_inactive`。
 fn selection_color(app: &App) -> Color {
     if app.editor_focused() {
-        app.palette.selection
+        app.chrome_palette().selection
     } else {
-        app.palette.selection_inactive
+        app.chrome_palette().selection_inactive
     }
 }
 
@@ -363,7 +363,7 @@ pub(in crate::view) fn draw_caret(
     baseline: f32,
     clip: Rect,
 ) -> Rect {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let (cell, tab_width) = (app.metrics.cell, app.editor.active_tab_width());
     let preedit = app.preedit_at(Focus::Editor);
 
@@ -412,12 +412,12 @@ pub(in crate::view) fn draw_caret(
 pub(in crate::view) fn caret_bar(app: &App, frame: &mut Frame<'_>, x: f32, y: f32, clip: Rect) {
     let bar = Rect::new(x.round(), y + 1.0, 2.0, app.fonts.line_height - 2.0);
     if app.hardware_caret_eligible()
-        && frame.push_hardware_caret(bar.intersect(clip), app.palette.caret, 1.0)
+        && frame.push_hardware_caret(bar.intersect(clip), app.chrome_palette().caret, 1.0)
     {
         return;
     }
     if app.blink.visible {
-        frame.rect_clipped(bar, app.palette.caret, 1.0, clip);
+        frame.rect_clipped(bar, app.chrome_palette().caret, 1.0, clip);
     }
 }
 

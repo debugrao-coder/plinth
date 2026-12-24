@@ -20,7 +20,7 @@ pub(in crate::view) fn popup_value(
     if rect.w == 0.0 {
         return;
     }
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     if hovered {
         frame.rect_clipped(rect, p.hover, RADIUS_ROW, clip);
     }

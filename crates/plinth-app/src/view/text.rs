@@ -74,7 +74,7 @@ pub(in crate::view) fn marked_label(
     color: Color,
     clip: Rect,
 ) -> f32 {
-    let accent = app.palette.accent;
+    let accent = app.chrome_palette().accent;
     let (mut x, mut start, mut on) = (x, 0, false);
     for (i, (at, _)) in text.char_indices().enumerate() {
         let hit = marked.binary_search(&i).is_ok();

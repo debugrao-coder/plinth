@@ -140,3 +140,35 @@ fn notebook_search_reuses_cached_index_and_backdrop_while_typing_and_moving() {
 
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
+
+#[test]
+fn quick_open_stays_file_search_in_a_notebook_workspace() {
+    use crate::keymap::Action;
+
+    let (mut app, root) = note_app("minc-quick-open-files");
+    assert!(app.notebook_sidebar());
+    std::fs::write(root.join("周报.html"), "<h1>周报</h1>").unwrap();
+
+    app.run_action(Action::QuickOpen);
+    assert!(app.overlays.picker.notebook.is_none());
+    app.edit_field(|f| f.insert("周报.html"));
+    assert_eq!(app.overlays.picker.hits.len(), 1);
+
+    app.run_action(Action::FindInFiles);
+    assert_eq!(app.panels.sidebar.view, SidebarView::Search);
+    app.panels.global.query.set_text("周报");
+    app.global_changed(true);
+    for _ in 0..100 {
+        app.poll_global();
+        if !app.panels.global.engine.results.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!app.panels.global.engine.results.is_empty());
+
+    app.run_action(Action::SearchNotes);
+    assert!(app.overlays.picker.notebook.is_some());
+
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}

@@ -21,7 +21,7 @@ fn draw_horizontal(
     area: Rect,
     y: f32,
 ) -> (f32, Vec<(Rect, HeaderHit)>) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let (left, room) = (area.x, area.w);
     let names: Vec<f32> = (app.terminal.tabs.iter())
         .map(|tab| {

@@ -32,7 +32,7 @@ pub(super) fn draw_glyph_run(
     dimmed: &[(usize, usize, f32)],
     clip: Rect,
 ) -> usize {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let cell = app.metrics.cell;
     let mut cells = start;
     let mut token = tokens.partition_point(|t| t.end <= range.start);
@@ -148,7 +148,7 @@ pub(in crate::view) fn draw_whitespace_mark(
     const DOT: f32 = 2.0;
     /// 制表符箭头两端的留白（逻辑像素）。
     const TAB_PAD: f32 = 2.0;
-    let color = app.palette.indent_guide_active;
+    let color = app.chrome_palette().indent_guide_active;
     let mid = y + app.fonts.line_height / 2.0;
     if c == ' ' {
         let dot = Rect::new(x + width / 2.0 - DOT / 2.0, mid - DOT / 2.0, DOT, DOT);
@@ -204,7 +204,7 @@ pub(super) fn draw_glyphs_dimmed(
     dimmed: &[(usize, usize, f32)],
     clip: Rect,
 ) -> usize {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let cell = app.metrics.cell;
     let mut cells = 0;
     let mut token = 0;
@@ -278,7 +278,7 @@ pub(super) fn draw_columns(
         TokenKind::Number,
         TokenKind::Builtin,
     ];
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let cell = app.metrics.cell;
     let mut joined = 0;
     let mut painter = frame.cell_painter(app.fonts.code, baseline, cell, clip);

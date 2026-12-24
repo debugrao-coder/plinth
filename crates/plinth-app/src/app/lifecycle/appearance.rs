@@ -366,6 +366,29 @@ impl App {
         self.request_redraw();
     }
 
+    /// 界面 chrome（顶栏、侧栏、状态栏与浮层）的配色：HTML 预览显示时沿用页面背景色，让整个
+    /// 窗框与页面连成一体；其余时候就是当前主题。
+    ///
+    /// 页面明暗和当前主题相反时，文字、图标和强调色改用主题里同一套的另一明暗版本，
+    /// 底色、标签底和悬停层再按页面颜色重算。
+    pub(crate) fn chrome_palette(&self) -> Palette {
+        let Some(bg) = self.html_chrome_bg else {
+            return self.palette;
+        };
+        let dark = bg.luminance() < 0.45;
+        let base = if dark == self.palette.dark {
+            self.palette
+        } else {
+            let chosen = self.themes.select(self.configured_theme(dark), dark);
+            match chosen.variant(dark) {
+                Some(variant) => Palette(variant.palette),
+                None if dark => Palette(*plinth_theme::DARK_THEMES[0].palette),
+                None => Palette(*plinth_theme::LIGHT_THEMES[0].palette),
+            }
+        };
+        base.with_content_bg(bg)
+    }
+
     /// 按配置重新加载字体并刷新度量。
     ///
     /// # Errors

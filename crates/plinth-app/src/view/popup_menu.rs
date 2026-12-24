@@ -254,7 +254,7 @@ fn draw_level(
     app_icon: Option<&plinth_preview::image::Pixels>,
     search: Option<(&str, &str)>,
 ) {
-    let p = &app.palette;
+    let p = &app.chrome_palette();
     let card = level.rect;
     let clip = card.inset(0.0, POPUP_PAD);
     let icons = icon_column(&level.rows);
