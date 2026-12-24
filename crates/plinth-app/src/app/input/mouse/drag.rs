@@ -65,6 +65,16 @@ impl App {
         }
     }
 
+    /// 原生网页视图持有第一响应者时鼠标移动不经过 winit 视图，由系统事件监视器转来：
+    /// 只更新侧栏悬停滑出用到的指针位置，不改变网页上的指针与悬停目标。
+    pub(in crate::app) fn on_webview_pointer_move(&mut self, x: f32, y: f32) {
+        self.pointer.mouse = (x, y);
+        self.sync_sidebar_hover_reveal(x, y);
+        self.panels.sidebar.hovered =
+            self.sidebar_interactive() && self.layout.sidebar.contains(x, y);
+        self.sync_sidebar_footer();
+    }
+
     /// 记录鼠标所在的 Markdown 预览代码块、图片和表格悬停控件。
     pub(in crate::app) fn track_code_hover(&mut self, x: f32, y: f32) {
         let code = (self.hits.markdown_codes.iter()).position(|r| r.contains(x, y));

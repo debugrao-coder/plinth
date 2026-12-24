@@ -22,6 +22,7 @@ mod icloud;
 pub mod install;
 mod mouse;
 mod pasteboard;
+mod pointer;
 mod recent_documents;
 mod text_input;
 mod updates;
@@ -57,6 +58,7 @@ pub use mouse::{capture_left_click_count, take_left_click_count};
 pub use pasteboard::{pasteboard_editor_data, set_pasteboard_png};
 #[cfg_attr(test, allow(unused_imports))]
 pub use pasteboard::{pasteboard_has_image, pasteboard_png, pasteboard_source};
+pub use pointer::watch_pointer;
 pub use recent_documents::sync_recent_documents;
 pub use text_input::{capture_inserted_text, with_inserted_text};
 pub use updates::{check as check_for_updates, start as start_updates};

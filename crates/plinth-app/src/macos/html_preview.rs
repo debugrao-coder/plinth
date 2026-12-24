@@ -10,7 +10,9 @@ use std::sync::{Arc, RwLock};
 use plinth_render::Rect;
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::http::{Request, Response, StatusCode, header};
-use wry::{Rect as WebRect, WebView, WebViewBuilder};
+use wry::{Rect as WebRect, WebView, WebViewBuilder, WebViewExtMacOS};
+
+use super::*;
 
 const MAIN_FILE: &str = "index.html";
 const MAX_ASSET_BYTES: u64 = 64 * 1024 * 1024;
@@ -70,7 +72,7 @@ const CHROME_COLOR_SCRIPT: &str = r#"
   function schedule() {
     if (pending) return;
     pending = true;
-    setTimeout(function () { pending = false; sample(); }, 0);
+    setTimeout(function () { pending = false; sample(); requestSnapshot(); }, 0);
   }
   window.addEventListener('load', sample);
   window.addEventListener('pageshow', schedule);
@@ -82,6 +84,27 @@ const CHROME_COLOR_SCRIPT: &str = r#"
       new MutationObserver(schedule).observe(document.documentElement, options);
     } catch (e) {}
   });
+  // 页面内容或尺寸变了，稍后请 Plinth 重新截一张预览快照：悬停滑出的侧栏盖住网页时用它
+  // 垫在侧栏下面，页面看起来像被侧栏盖住而不是消失或重排。
+  var snapTimer = 0;
+  function requestSnapshot() {
+    if (snapTimer) clearTimeout(snapTimer);
+    snapTimer = setTimeout(function () {
+      snapTimer = 0;
+      if (window.ipc) window.ipc.postMessage('@snap');
+    }, 180);
+  }
+  window.addEventListener('load', requestSnapshot);
+  window.addEventListener('pageshow', requestSnapshot);
+  window.addEventListener('resize', requestSnapshot);
+  document.addEventListener('DOMContentLoaded', requestSnapshot);
+  document.addEventListener('click', requestSnapshot, true);
+  document.addEventListener('pointerup', requestSnapshot, true);
+  document.addEventListener('keyup', requestSnapshot, true);
+  document.addEventListener('wheel', requestSnapshot, { capture: true, passive: true });
+  document.addEventListener('scroll', requestSnapshot, { capture: true, passive: true });
+  document.addEventListener('transitionend', requestSnapshot, true);
+  document.addEventListener('animationend', requestSnapshot, true);
 })();
 "#;
 
@@ -112,6 +135,28 @@ struct PreviewDocuments {
     current: Option<PreviewDocument>,
 }
 
+/// 一帧网页预览的静态画面：悬停滑出的侧栏盖住原生网页视图时，由软件渲染层把这一帧垫在
+/// 侧栏下面，侧栏像盖在页面上一样滑出，页面不重排也不消失。
+pub(crate) struct HtmlSnapshot {
+    page: u64,
+    area: Rect,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+impl HtmlSnapshot {
+    /// 捕获时网页所占的逻辑区域。
+    pub(crate) fn area(&self) -> Rect {
+        self.area
+    }
+
+    /// 像素宽高与非预乘的 RGBA 数据。
+    pub(crate) fn pixels(&self) -> (u32, u32, &[u8]) {
+        (self.width, self.height, &self.rgba)
+    }
+}
+
 /// 主线程持有的原生网页视图；协议回调只共享当前页面的只读快照。
 pub(crate) struct HtmlPreview {
     webview: Option<WebView>,
@@ -120,6 +165,10 @@ pub(crate) struct HtmlPreview {
     failed: Option<HtmlPageKey>,
     /// 当前载入的页面编号，和 `plinth-preview://preview/<编号>/` 里的编号一致。
     current_id: Option<u64>,
+    /// 网页视图当前所在的逻辑区域；捕获快照时一带记下，绘制时按它摆放。
+    current_area: Rect,
+    /// 最近一次截到的页面画面。
+    snapshot: Option<HtmlSnapshot>,
     visible: bool,
     bounds: Option<(f32, f32, f32, f32)>,
 }
@@ -135,6 +184,8 @@ impl Default for HtmlPreview {
             loaded: None,
             failed: None,
             current_id: None,
+            current_area: Rect::default(),
+            snapshot: None,
             visible: false,
             bounds: None,
         }
@@ -150,6 +201,88 @@ impl HtmlPreview {
     /// 当前载入的页面编号；页面上报颜色时只认这个编号，旧页面的迟来报告不算。
     pub(crate) fn current_id(&self) -> Option<u64> {
         self.current_id
+    }
+
+    /// 网页视图当前是否显示在窗口中。
+    pub(crate) fn is_shown(&self) -> bool {
+        self.visible
+    }
+
+    /// 网页视图当前所在的逻辑区域。
+    pub(crate) fn current_area(&self) -> Rect {
+        self.current_area
+    }
+
+    /// 收下一张刚截好的快照；页面或区域已经变了就丢掉。
+    pub(crate) fn store_snapshot(
+        &mut self,
+        page: u64,
+        area: Rect,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    ) -> bool {
+        if self.current_id != Some(page) || self.current_area != area || width == 0 || height == 0 {
+            return false;
+        }
+        self.snapshot = Some(HtmlSnapshot {
+            page,
+            area,
+            width,
+            height,
+            rgba,
+        });
+        true
+    }
+
+    /// 当前页面、当前区域的快照；没有或对不上时返回 `None`。
+    pub(crate) fn snapshot_for_current(&self) -> Option<&HtmlSnapshot> {
+        let snapshot = self.snapshot.as_ref()?;
+        (self.current_id == Some(snapshot.page) && snapshot.area == self.current_area)
+            .then_some(snapshot)
+    }
+
+    /// 截取网页当前画面，解码成 RGBA 后交回应用层；`page` 与 `area` 是请求时的页面编号和区域。
+    pub(crate) fn take_snapshot(
+        &self,
+        page: u64,
+        area: Rect,
+        proxy: Option<crate::plinth::WindowProxy>,
+    ) {
+        let (Some(webview), Some(proxy)) = (&self.webview, proxy) else {
+            return;
+        };
+        let handle = webview.webview();
+        // 不转移句柄所有权：只在本次消息发送期间借用底层的 WKWebView 指针。
+        let view: *mut AnyObject = Retained::as_ptr(&handle).cast::<AnyObject>().cast_mut();
+        let handler = RcBlock::new(move |image: *mut AnyObject, _error: *mut AnyObject| {
+            // SAFETY: 完成回调由 WebKit 在主线程调用；`image` 可能是空指针，转换函数内部先判空。
+            let Some(png) = (unsafe { snapshot_png(image) }) else {
+                return;
+            };
+            let proxy = proxy.clone();
+            std::thread::spawn(move || {
+                // 解码放到后台：整页 PNG 有几百万像素，别占住主线程。
+                if let Ok(pixels) = plinth_preview::image::decode_bytes(&png) {
+                    let _ = proxy.send_event(crate::app::UserEvent::HtmlSnapshot {
+                        page,
+                        area,
+                        width: pixels.width,
+                        height: pixels.height,
+                        pixels: pixels.rgba,
+                    });
+                }
+            });
+        });
+        // SAFETY: `view` 是仍然存活的 WKWebView，在主线程调用；配置传 `nil` 使用默认快照配置。
+        // 完成回调是 Objective-C block，方法返回前由 WebKit 复制保留。
+        unsafe {
+            let _: () = msg_send![
+                view,
+                takeSnapshotWithConfiguration: std::ptr::null_mut::<AnyObject>(),
+                completionHandler: &*handler
+            ];
+        }
     }
 
     /// 同步原生视图的位置、可见性和页面版本。返回一次性错误，由应用层显示通知。
@@ -169,6 +302,7 @@ impl HtmlPreview {
             self.clear();
             return None;
         };
+        self.current_area = area;
         if !visible || area.w <= 0.0 || area.h <= 0.0 {
             self.hide();
             return None;
@@ -204,6 +338,7 @@ impl HtmlPreview {
             self.loaded = Some(page.key.clone());
             self.failed = None;
             self.current_id = Some(id);
+            self.snapshot = None;
             if let Err(error) = webview.load_url(&preview_url(id)) {
                 self.hide();
                 return Some(format!("无法加载 HTML 预览：{error}"));
@@ -233,10 +368,18 @@ impl HtmlPreview {
             })
             .with_initialization_script_for_main_only(CHROME_COLOR_SCRIPT, true)
             .with_ipc_handler(move |request| {
-                let Some((page, color)) = parse_chrome_color(&request) else {
+                let Some(proxy) = &sink else {
                     return;
                 };
-                if let Some(proxy) = &sink {
+                if request.body().trim() == "@snap" {
+                    if let Some(page) = page_from_uri(request.uri()) {
+                        let _ = proxy.send_event(crate::app::UserEvent::HtmlSnapshotNeeded {
+                            page,
+                        });
+                    }
+                    return;
+                }
+                if let Some((page, color)) = parse_chrome_color(&request) {
                     let _ = proxy.send_event(crate::app::UserEvent::HtmlChrome { page, color });
                 }
             })
@@ -270,6 +413,7 @@ impl HtmlPreview {
         self.loaded = None;
         self.failed = None;
         self.current_id = None;
+        self.snapshot = None;
         self.bounds = None;
         if let Ok(mut documents) = self.documents.write() {
             documents.current = None;
@@ -300,17 +444,19 @@ fn preview_url(id: u64) -> String {
     format!("plinth-preview://preview/{id}/{MAIN_FILE}")
 }
 
-/// 从页面发来的 IPC 请求取出页面编号和背景色：地址是页面的 `plinth-preview://preview/<编号>/…`，
-/// 消息体是 `#rrggbb`。
-fn parse_chrome_color(request: &Request<String>) -> Option<(u64, plinth_render::Color)> {
-    let page: u64 = request
-        .uri()
-        .path()
+/// 从页面地址 `plinth-preview://preview/<编号>/…` 取出页面编号。
+fn page_from_uri(uri: &wry::http::Uri) -> Option<u64> {
+    uri.path()
         .trim_start_matches('/')
         .split('/')
         .next()?
         .parse()
-        .ok()?;
+        .ok()
+}
+
+/// 从页面发来的 IPC 请求取出页面编号和背景色：消息体是 `#rrggbb`。
+fn parse_chrome_color(request: &Request<String>) -> Option<(u64, plinth_render::Color)> {
+    let page = page_from_uri(request.uri())?;
     let hex = request.body().trim().strip_prefix('#')?;
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
@@ -318,6 +464,34 @@ fn parse_chrome_color(request: &Request<String>) -> Option<(u64, plinth_render::
     u32::from_str_radix(hex, 16)
         .ok()
         .map(|rgb| (page, plinth_render::Color::hex(rgb)))
+}
+
+/// 把 `WKWebView` 快照得到的 `NSImage` 转成 PNG 字节；没有图像或转换失败时返回 `None`。
+///
+/// # Safety
+///
+/// `image` 必须是主线程上有效的 `NSImage` 指针，或为空指针。
+unsafe fn snapshot_png(image: *mut AnyObject) -> Option<Vec<u8>> {
+    // SAFETY: 调用方保证 `image` 有效或为空；用到的都是 AppKit 公开方法，返回对象只在本次调用
+    // 内借用；`NSData` 的字节拷出来以后不再持有原对象。
+    unsafe {
+        let image = image.as_ref()?;
+        let tiff: *mut AnyObject = msg_send![image, TIFFRepresentation];
+        let tiff = tiff.as_ref()?;
+        let rep: *mut AnyObject = msg_send![class!(NSBitmapImageRep), imageRepWithData: tiff];
+        let rep = rep.as_ref()?;
+        let properties: *mut AnyObject = msg_send![class!(NSDictionary), dictionary];
+        // NSBitmapImageFileTypePNG = 4。
+        let png: *mut AnyObject =
+            msg_send![rep, representationUsingType: 4isize, properties: properties];
+        let png = png.as_ref()?;
+        let length: usize = msg_send![png, length];
+        let bytes: *const u8 = msg_send![png, bytes];
+        if bytes.is_null() || length == 0 {
+            return None;
+        }
+        Some(std::slice::from_raw_parts(bytes, length).to_vec())
+    }
 }
 
 fn publish_document(
@@ -517,6 +691,23 @@ mod tests {
             get(&documents, "plinth-preview://preview/7/missing.css").status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn snapshots_are_only_kept_for_the_current_page_and_area() {
+        let mut preview = HtmlPreview::default();
+        let area = Rect::new(0.0, 46.0, 800.0, 600.0);
+        preview.current_id = Some(3);
+        preview.current_area = area;
+        assert!(!preview.store_snapshot(2, area, 2, 2, vec![0; 16]));
+        assert!(preview.snapshot_for_current().is_none());
+        assert!(preview.store_snapshot(3, area, 2, 2, vec![7; 16]));
+        let snapshot = preview.snapshot_for_current().unwrap();
+        assert_eq!(snapshot.area(), area);
+        assert_eq!(snapshot.pixels(), (2, 2, &[7u8; 16][..]));
+        // 网页区域变了以后旧快照不再使用。
+        preview.current_area = Rect::new(0.0, 46.0, 700.0, 600.0);
+        assert!(preview.snapshot_for_current().is_none());
     }
 
     #[test]

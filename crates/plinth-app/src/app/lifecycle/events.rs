@@ -148,6 +148,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             crate::macos::capture_inserted_text(&window);
             crate::macos::capture_left_click_count(&window);
+            crate::macos::watch_pointer(&window, self.link.proxy.clone());
         }
 
         // 窗口初始即为最大化时无法测量还原后的大小，先使用记录的大小。
@@ -511,6 +512,15 @@ impl App {
             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
             UserEvent::Searched => self.poll_global(),
             UserEvent::HtmlChrome { page, color } => self.html_chrome_reported(page, color),
+            UserEvent::PointerMoved { x, y } => self.on_webview_pointer_move(x, y),
+            UserEvent::HtmlSnapshotNeeded { page } => self.html_snapshot_needed(page),
+            UserEvent::HtmlSnapshot {
+                page,
+                area,
+                width,
+                height,
+                pixels,
+            } => self.html_snapshot_ready(page, area, width, height, pixels),
             UserEvent::FilesChanged => self.files_changed(),
             #[cfg(not(target_arch = "wasm32"))]
             UserEvent::ThemeFilesChanged => self.reload_themes(),

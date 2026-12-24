@@ -257,7 +257,7 @@ fn wide_mode_drops_the_width_cap_and_export_keeps_the_configured_one() {
 }
 
 #[test]
-fn a_web_page_preview_gives_way_to_the_hovered_sidebar() {
+fn hovering_the_left_band_slides_the_sidebar_over_a_web_page_preview() {
     let dir = sample_folder("sidebar-hover-html-preview");
     let page = dir.join("page.html");
     std::fs::write(&page, "<!doctype html><p>hello</p>").unwrap();
@@ -267,26 +267,22 @@ fn a_web_page_preview_gives_way_to_the_hovered_sidebar() {
     app.run_action(crate::keymap::Action::TogglePreview);
     paint(&mut app);
 
-    // 只看预览时悬停滑出照常触发；网页往右让开侧栏的宽度，不被侧栏压住，也不压在侧栏上。
+    // 只看预览时悬停滑出照常触发：网页是第一响应者时移动由监视器转来也一样。
+    // 侧栏盖在网页上，编辑区和网页区域都不动。
     let editor = app.layout.editor;
-    assert_eq!(app.html_preview_area(editor), editor);
-    app.on_mouse_move(HOT, 400.0);
+    assert!(!app.sidebar_covers_html_preview());
+    app.on_webview_pointer_move(HOT, 400.0);
     paint(&mut app);
     assert!(app.panels.sidebar.hover_reveal);
-    let covered = app.layout.sidebar.right();
-    assert!(covered > 0.0);
+    assert!(app.sidebar_covers_html_preview());
     assert_eq!(app.layout.editor, editor, "悬停滑出不挤占编辑区");
-    let area = app.html_preview_area(editor);
-    assert_eq!(area.x, covered);
-    assert_eq!(area.right(), editor.right());
-    assert_eq!((area.y, area.h), (editor.y, editor.h));
+    assert!(app.layout.sidebar.right() > 0.0);
 
-    // 固定展开侧栏：编辑区本身就在侧栏右边，网页不用再让。
+    // 固定展开侧栏：网页挤到右边，不算被盖住。
     app.set_sidebar(true);
     paint(&mut app);
-    let editor = app.layout.editor;
-    assert_eq!(editor.x, app.layout.sidebar.right());
-    assert_eq!(app.html_preview_area(editor), editor);
+    assert!(!app.sidebar_covers_html_preview());
+    assert_eq!(app.layout.editor.x, app.layout.sidebar.right());
 
     let _ = std::fs::remove_dir_all(&dir);
 }

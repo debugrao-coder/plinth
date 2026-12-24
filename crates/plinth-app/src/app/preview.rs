@@ -133,16 +133,24 @@ impl App {
 }
 
 impl App {
-    /// 原生 HTML 预览实际摆放的矩形：悬停滑出的侧栏盖住 `area` 左端多少，网页就往右让开多少，
-    /// 页面内容不会被侧栏挡住，侧栏也不会被原生网页视图压在下面。
-    pub(crate) fn html_preview_area(&self, area: plinth_render::Rect) -> plinth_render::Rect {
-        let overlap = (self.layout.sidebar.right() - area.x).max(0.0);
-        plinth_render::Rect::new(
-            area.x + overlap,
-            area.y,
-            (area.w - overlap).max(0.0),
-            area.h,
-        )
+    /// 悬停滑出的侧栏此刻是否盖在原生网页视图上：这时原生视图要藏起来、改用快照垫底，
+    /// 侧栏才露得出来；固定展开的侧栏会把网页挤到右边，不算盖住。
+    pub(crate) fn sidebar_covers_html_preview(&self) -> bool {
+        if !(self.panels.sidebar.hover_reveal || self.sidebar_hover_shown() > 0.0) {
+            return false;
+        }
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        if doc.preview_kind() != Some(plinth_editor::PreviewKind::Html) {
+            return false;
+        }
+        let area = match doc.preview_mode() {
+            PreviewMode::Split => self.layout.split,
+            PreviewMode::Preview => self.layout.editor,
+            PreviewMode::Source => return false,
+        };
+        self.layout.sidebar.right() > area.x + 0.5
     }
 
     /// 收到 HTML 预览上报的页面背景色：只认当前加载页面的颜色，换页后旧页面的报告不作数。
@@ -159,6 +167,44 @@ impl App {
         }
         #[cfg(not(target_os = "macos"))]
         let _ = (page, color);
+    }
+
+    /// 页面内容或尺寸变化后重新截一张预览快照，供悬停侧栏盖住网页时垫在下面。
+    pub(crate) fn html_snapshot_needed(&mut self, page: u64) {
+        #[cfg(target_os = "macos")]
+        {
+            if self.preview.html.current_id() != Some(page) || !self.preview.html.is_shown() {
+                return;
+            }
+            let area = self.preview.html.current_area();
+            let proxy = self.link.proxy.clone();
+            self.preview.html.take_snapshot(page, area, proxy);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = page;
+    }
+
+    /// 收下刚解码好的预览快照；页面或区域已经变了就丢掉。
+    pub(crate) fn html_snapshot_ready(
+        &mut self,
+        page: u64,
+        area: plinth_render::Rect,
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    ) {
+        #[cfg(target_os = "macos")]
+        {
+            if self
+                .preview
+                .html
+                .store_snapshot(page, area, width, height, pixels)
+            {
+                self.request_redraw();
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (page, area, width, height, pixels);
     }
 }
 /// 各类预览的状态：图片、表格、分栏、Markdown 与 PDF。

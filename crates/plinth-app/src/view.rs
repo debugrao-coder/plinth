@@ -263,6 +263,22 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     terminal::draw_terminal(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame, !covered);
+    // 悬停滑出的侧栏盖住原生网页视图时，网页视图先藏起来；把最近一帧网页画面垫在编辑区，
+    // 侧栏像盖在页面上一样滑出，页面内容不重排也不消失。
+    #[cfg(target_os = "macos")]
+    if app.sidebar_covers_html_preview()
+        && let Some(snapshot) = app.preview.html.snapshot_for_current()
+    {
+        let area = snapshot.area();
+        let (width, height, rgba) = snapshot.pixels();
+        let clip = app.layout.window;
+        let scale = frame.scale();
+        if (area.w * scale).round() as u32 == width && (area.h * scale).round() as u32 == height {
+            frame.pixels((area.x, area.y), width, height, rgba, clip);
+        } else {
+            frame.pixels_scaled(area, width, height, rgba, clip);
+        }
+    }
     // 与 Winc 一致：先修整编辑区圆角，再画浮层侧栏，避免后续描边压到侧栏。
     if overlay_sidebar {
         draw_sidebar_overlay_shadow(app, frame);

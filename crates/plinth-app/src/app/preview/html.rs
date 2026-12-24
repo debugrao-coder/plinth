@@ -12,8 +12,8 @@ impl App {
     /// 把当前 HTML 标签同步到原生 WebView。
     ///
     /// Source 不创建网页；Split 让原文继续在左侧编辑，右侧显示网页；Preview 覆盖整个
-    /// 编辑区。网页不能盖住 Plinth 的弹出菜单、表单或警告，也不能在切走后继续接收输入；
-    /// 悬停滑出的侧栏展开时，网页从侧栏右边缘开始摆，给侧栏让位。
+    /// 编辑区。网页不能盖住 Plinth 的弹出菜单、表单或警告，也不能在切走后继续接收输入。
+    /// 悬停滑出的侧栏盖住网页时先隐藏原生视图，由软件层把最近的快照垫在侧栏下面。
     pub(crate) fn sync_html_preview(&mut self) {
         let window = self.window.handle.clone();
         let visible = window.is_some()
@@ -21,7 +21,8 @@ impl App {
             && self.popup().is_none()
             && !self.overlays.picker.open
             && self.overlays.alert.is_none()
-            && self.overlays.form_dialog.is_none();
+            && self.overlays.form_dialog.is_none()
+            && !self.sidebar_covers_html_preview();
 
         let page = self.editor.active().and_then(|doc| {
             if doc.preview_kind() != Some(PreviewKind::Html) {
@@ -36,7 +37,6 @@ impl App {
             } else {
                 self.layout.editor
             };
-            let area = self.html_preview_area(area);
             let key = HtmlPageKey {
                 doc: doc.id,
                 revision: doc.revision,
