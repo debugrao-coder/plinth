@@ -38,6 +38,7 @@ impl App {
     /// 侧栏自动隐藏时，鼠标进入编辑区左侧的热区就把侧栏滑出；移出侧栏后延后收回。
     ///
     /// 侧栏固定显示时不做任何事；起始主页和拖动期间不改变滑出状态，避免误触和拖到一半收走。
+    /// 只看预览的 HTML 网页盖满编辑区时不滑出：原生 WebView 会压住滑出的侧栏。
     fn sync_sidebar_hover_reveal(&mut self, x: f32, y: f32) {
         // 拖动期间保持现状：拖分隔条或拖文件时侧栏不该中途收走，拖选文字时也不该滑出。
         if !matches!(self.pointer.drag, Drag::None) {
@@ -46,7 +47,7 @@ impl App {
         if self.panels.sidebar.visible {
             return;
         }
-        if self.is_start_home() || !self.sidebar_hover_reveal_enabled() {
+        if self.is_start_home() || !self.sidebar_hover_reveal_enabled() || self.html_preview_full() {
             self.retract_sidebar_hover();
             return;
         }

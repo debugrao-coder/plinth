@@ -133,6 +133,22 @@ impl App {
 }
 
 impl App {
+    /// 只看预览的 HTML 网页在 macOS 上由原生 WebView 盖满整个编辑区：悬停滑出的侧栏会被
+    /// 压在它下面，只露出顶栏那一条，所以这种时候不滑出侧栏。
+    pub(in crate::app) fn html_preview_full(&self) -> bool {
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+        #[cfg(target_os = "macos")]
+        {
+            self.editor.active().is_some_and(|doc| {
+                doc.preview_kind() == Some(plinth_editor::PreviewKind::Html)
+                    && doc.preview_mode() == PreviewMode::Preview
+            })
+        }
+    }
+
     /// 收到 HTML 预览上报的页面背景色：只认当前加载页面的颜色，换页后旧页面的报告不作数。
     pub(crate) fn html_chrome_reported(&mut self, page: u64, color: plinth_render::Color) {
         #[cfg(target_os = "macos")]

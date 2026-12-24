@@ -14,6 +14,10 @@ impl App {
     /// Source 不创建网页；Split 让原文继续在左侧编辑，右侧显示网页；Preview 覆盖整个
     /// 编辑区。网页不能盖住 Plinth 的弹出菜单、表单或警告，也不能在切走后继续接收输入。
     pub(crate) fn sync_html_preview(&mut self) {
+        // 只看预览的网页盖满编辑区：悬停滑出的侧栏已被压住，立刻收回去，别在顶栏里留一截深色块。
+        if self.html_preview_full() {
+            self.hide_sidebar_hover_now();
+        }
         let window = self.window.handle.clone();
         let visible = window.is_some()
             && !self.unseen()

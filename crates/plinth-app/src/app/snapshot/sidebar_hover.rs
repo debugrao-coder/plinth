@@ -255,3 +255,46 @@ fn wide_mode_drops_the_width_cap_and_export_keeps_the_configured_one() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn web_page_preview_does_not_slide_the_sidebar_over_the_body() {
+    let dir = sample_folder("sidebar-hover-html-preview");
+    let page = dir.join("page.html");
+    std::fs::write(&page, "<!doctype html><p>hello</p>").unwrap();
+    let mut app = autohide_app(&page, false);
+    app.set_sidebar(false);
+    paint(&mut app);
+
+    // 源码视图仍然可以悬停滑出。
+    app.on_mouse_move(HOT, 400.0);
+    paint(&mut app);
+    assert!(app.panels.sidebar.hover_reveal);
+
+    // 切到只看预览：原生 WebView 盖满编辑区，滑出的侧栏要立刻收回，之后进热区也不滑出。
+    app.run_action(crate::keymap::Action::TogglePreview);
+    paint(&mut app);
+    assert!(app.html_preview_full());
+    assert!(!app.panels.sidebar.hover_reveal);
+    app.on_mouse_move(400.0, 400.0);
+    app.on_mouse_move(HOT, 400.0);
+    paint(&mut app);
+    assert!(!app.panels.sidebar.hover_reveal);
+
+    // 用按钮固定展开侧栏照常可用：网页让到右边，侧栏完整显示。
+    app.set_sidebar(true);
+    paint(&mut app);
+    assert!(app.sidebar_open());
+    assert_eq!(app.layout.editor.x, app.layout.sidebar.right());
+
+    // 切回源码后悬停滑出恢复。
+    app.set_sidebar(false);
+    app.run_action(crate::keymap::Action::TogglePreview);
+    paint(&mut app);
+    assert!(!app.html_preview_full());
+    app.on_mouse_move(400.0, 400.0);
+    app.on_mouse_move(HOT, 400.0);
+    paint(&mut app);
+    assert!(app.panels.sidebar.hover_reveal);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

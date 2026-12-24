@@ -197,7 +197,7 @@ impl App {
     /// 侧栏固定显示时不起作用：那一路走 [`Self::set_sidebar`]。收回走
     /// [`Self::release_sidebar_hover`]，不立刻收，鼠标在右边缘抖动时不来回闪。
     pub(in crate::app) fn set_sidebar_hover(&mut self, reveal: bool) {
-        if self.panels.sidebar.visible {
+        if self.panels.sidebar.visible || self.html_preview_full() {
             return;
         }
         self.panels.sidebar.hover_release_at = None;
@@ -235,6 +235,19 @@ impl App {
         self.panels.sidebar.hover_motion = self
             .clock(SIDEBAR_ANIMATION)
             .map(|clock| SidebarMotion { from, clock });
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 立刻收回悬停滑出的侧栏，不做收回动画：切到盖满编辑区的网页预览前用，避免侧栏在顶栏里
+    /// 留下一截深色块。
+    pub(in crate::app) fn hide_sidebar_hover_now(&mut self) {
+        self.panels.sidebar.hover_release_at = None;
+        if self.panels.sidebar.visible || !self.panels.sidebar.hover_reveal {
+            return;
+        }
+        self.panels.sidebar.hover_reveal = false;
+        self.panels.sidebar.hover_motion = None;
         self.relayout();
         self.request_redraw();
     }
